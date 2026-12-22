@@ -140,7 +140,7 @@ let CW = 358, CH = 226, PEEK = 60, ST = 0, SB = 0;
 function measure() {
   CW = Math.min(innerWidth, 520) - 46; // 23 pt de marge (nombre entier : texte et bords bien nets)
   CH = Math.round(CW / 1.586);
-  PEEK = Math.round(CH * .27);
+  PEEK = Math.round(CH * .24); // mesuré sur l'image officielle Apple : 52,6 pt visibles par carte sur 219 pt de haut (24 %)
   const cs = getComputedStyle($('#probe'));
   ST = parseFloat(cs.paddingTop) || 0;
   SB = parseFloat(cs.paddingBottom) || 0;
