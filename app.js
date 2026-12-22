@@ -1018,6 +1018,17 @@ function genererLuxe(niveau, nombre) {
     ajoute(j, idx, x.e, x.l, m); j.tx[j.tx.length - 1].r = x.e[4] === 'r';
     dernierNom = x.e[0]; total++;
   }
+  // Virements reçus de temps en temps (pas des remboursements) : « Basecarte · Virement · Paris », 1 500 à 12 000 €
+  const nbVir = Math.max(1, Math.round(D / rnd(9, 16)));
+  const virJours = [];
+  for (let k = 0; k < nbVir * 3 && virJours.length < nbVir; k++) {
+    const idx = Math.floor(rnd(0, D)), j = jours[idx];
+    if (virJours.some(d => Math.abs(d - idx) < 5)) continue; // pas deux virements à moins de 5 jours
+    const m = rnd(500, 690); // le matin, à l'heure des virements bancaires
+    if (!j.tx.every(t => Math.abs(t.m - m) >= 60)) continue;
+    virJours.push(idx);
+    j.tx.push({ id: uid(), nom: 'Basecarte', detail: 'Virement · Paris', montant: -(Math.round(rnd(1500, 12000) * 100) / 100), date: isoDay(-idx), heure: minutes(m), m });
+  }
   const tx = jours.flatMap(j => j.tx).map(({ m, r, ...t }) => t);
   const auj = tx.filter(t => t.date === isoDay(0));
   if (auj.length && Math.random() < 0.5) auj.sort((a, b) => b.heure.localeCompare(a.heure))[0].attente = true;
@@ -1410,7 +1421,7 @@ function autoUpdate() {
 /* ---------- Menu « ••• » de l'accueil ---------- */
 function homeMenu() {
   const compte = localStorage.getItem('compte');
-  actionSheet(ON_SITE && compte ? `Connecté : ${compte}` : 'Astuce : appui long sur une carte pour la déplacer.', [
+  actionSheet(ON_SITE && compte ? `Connecté avec ${compte}` : 'Astuce : appui long sur une carte pour la déplacer.', [
     ON_SITE && !compte ? { label: 'Se connecter', cls: 'bold', run: loginSheet } : null,
     { label: 'Personnaliser le solde', run: () => pickCard('Solde', editSolde) },
     { label: 'Personnaliser l’historique', run: () => pickCard('Historique', historySheet) },
