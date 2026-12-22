@@ -345,7 +345,9 @@ body.detail.locked #detail { opacity: 0; pointer-events: none; transform: transl
 .toast.on { transform: translate(-50%, 0); opacity: 1; }
 
 /* ---------- Catalogue ---------- */
-.catalog { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; margin-bottom: 26px; }
+.catalog { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 26px; padding: 0 8px; margin-bottom: 30px; }
+/* Titres de section du catalogue : alignés sur le bord gauche des cartes et de leurs noms, plus gras */
+.sheet-body h4.cat-h { margin: 0 8px 10px; font-weight: 700; color: rgba(235, 235, 245, .78); letter-spacing: .04em; }
 .cat-tile { position: relative; text-align: left; min-width: 0; transition: transform .15s; }
 .cat-tile:active { transform: scale(.95); transition-duration: .08s; }
 .cat-img {

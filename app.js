@@ -631,10 +631,10 @@ function catalogSheet() {
     const mine = OFFRE.complete ? [] : CATALOGUE.filter(x => OFFRE.owns(x[0]));
     sh.set(null, h('div', null,
       OFFRE.complete ? null : ON_SITE && !localStorage.getItem('compte') ? [
-        h('h4', null, 'Ma collection'),
+        h('h4', { class: 'cat-h' }, 'Ma collection'),
         h('div', { class: 'group', style: { marginBottom: '26px' } }, h('button', { class: 'row blue center', onclick: () => loginSheet() }, 'Se connecter pour retrouver mes cartes')),
       ] : [
-        h('h4', null, 'Ma collection'),
+        h('h4', { class: 'cat-h' }, 'Ma collection'),
         h('div', { class: 'catalog' }, mine.map(tile),
           h('button', { type: 'button', class: 'cat-tile', onclick: () => upgradeSheet() },
             h('div', { class: 'cat-img cat-up' }, h('div', { class: 'cu-t' }, 'Upgrade ✦'), h('div', { class: 'cu-s' }, `${PRIX.carte} la carte`), h('div', { class: 'cu-s' }, `${PRIX.tout} toute la collection`)),
@@ -642,7 +642,7 @@ function catalogSheet() {
       ],
       COLLECTIONS.map(([cat, titre]) => {
         const list = CATALOGUE.filter(x => x[2] === cat && (OFFRE.complete || !OFFRE.owns(x[0])));
-        return list.length ? [h('h4', null, titre), h('div', { class: 'catalog' }, list.map(tile))] : null;
+        return list.length ? [h('h4', { class: 'cat-h' }, titre), h('div', { class: 'catalog' }, list.map(tile))] : null;
       })));
     refresh();
   };
@@ -824,6 +824,139 @@ function editSolde(c) {
 
 /* Historique : liste modifiable */
 const sortTx = tx => [...(tx || [])].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.heure || '').localeCompare(a.heure || ''));
+/* ---------- Génération d'un historique de luxe ---------- */
+// [nom, lieux possibles, montant min, montant max, moment, niveau minimum]
+// moment : b = boutique (10h-19h), r = restaurant (midi ou soir), n = nuit (0h-4h), j = n'importe quand
+const LUXE = [
+  ['Hermès', ['Paris, Faubourg Saint-Honoré', 'Paris, Rue de Sèvres', 'Monaco'], 850, 24000, 'b', 1],
+  ['Louis Vuitton', ['Paris, Champs-Élysées', 'Paris, Place Vendôme', 'Cannes, La Croisette'], 950, 18500, 'b', 1],
+  ['Chanel', ['Paris, Rue Cambon', 'Paris, Avenue Montaigne', 'Saint-Tropez'], 1200, 16000, 'b', 1],
+  ['Dior', ['Paris, 30 Montaigne', 'Courchevel 1850', 'Monaco'], 1100, 14500, 'b', 1],
+  ['Saint Laurent', ['Paris, Avenue Montaigne', 'Paris, Rue du Faubourg Saint-Honoré'], 750, 9800, 'b', 1],
+  ['Balenciaga', ['Paris, Avenue George V'], 690, 7900, 'b', 1],
+  ['Prada', ['Paris, Avenue Montaigne', 'Milan, Galleria Vittorio Emanuele'], 680, 8600, 'b', 1],
+  ['Gucci', ['Paris, Avenue Montaigne', 'Cannes'], 590, 7200, 'b', 1],
+  ['Loro Piana', ['Paris, Avenue Montaigne', 'Courchevel 1850', 'Saint-Tropez'], 1400, 12500, 'b', 1],
+  ['Brunello Cucinelli', ['Paris, Rue Saint-Honoré', 'Milan'], 1300, 9900, 'b', 1],
+  ['Berluti', ['Paris, Rue Marbeuf'], 1450, 8200, 'b', 1],
+  ['Bottega Veneta', ['Paris, Avenue Montaigne'], 1100, 7400, 'b', 1],
+  ['Moncler', ['Paris, Rue du Faubourg Saint-Honoré', 'Courchevel 1850'], 1250, 4900, 'b', 1],
+  ['Rolex', ['Paris, Place Vendôme', 'Genève, Rue du Rhône', 'Monaco'], 9500, 62000, 'b', 1],
+  ['Cartier', ['Paris, Rue de la Paix', 'Paris, Champs-Élysées', 'Cannes'], 3800, 48000, 'b', 1],
+  ['Van Cleef & Arpels', ['Paris, Place Vendôme'], 3600, 52000, 'b', 1],
+  ['Boucheron', ['Paris, Place Vendôme'], 2900, 38000, 'b', 2],
+  ['Bulgari', ['Paris, Place Vendôme', 'Rome, Via dei Condotti'], 3200, 42000, 'b', 1],
+  ['Patek Philippe', ['Genève, Rue du Rhône', 'Paris, Place Vendôme'], 38000, 185000, 'b', 2],
+  ['Audemars Piguet', ['Paris, Rue de la Paix', 'Genève'], 34000, 160000, 'b', 2],
+  ['Richard Mille', ['Paris, Place Vendôme', 'Monaco'], 145000, 480000, 'b', 3],
+  ['Vacheron Constantin', ['Genève, Quai de l’Île'], 29000, 140000, 'b', 2],
+  ['Plaza Athénée', ['Paris, Avenue Montaigne'], 420, 3800, 'r', 1],
+  ['Le Cinq', ['Four Seasons George V, Paris'], 680, 4600, 'r', 1],
+  ['Epicure', ['Le Bristol, Paris'], 590, 3900, 'r', 1],
+  ['Le Meurice', ['Paris, Rue de Rivoli'], 520, 3400, 'r', 1],
+  ['Guy Savoy', ['Monnaie de Paris'], 640, 4200, 'r', 1],
+  ['Pavillon Ledoyen', ['Paris, Champs-Élysées'], 560, 3600, 'r', 1],
+  ['L’Ambroisie', ['Paris, Place des Vosges'], 690, 4100, 'r', 1],
+  ['Girafe', ['Paris, Trocadéro'], 280, 1900, 'r', 1],
+  ['Loulou', ['Paris, Musée des Arts Décoratifs'], 240, 1600, 'r', 1],
+  ['Nobu', ['Paris', 'Londres', 'Marbella'], 380, 2800, 'r', 1],
+  ['Cipriani', ['Monte-Carlo', 'New York'], 360, 2600, 'r', 1],
+  ['Le Louis XV', ['Hôtel de Paris, Monte-Carlo'], 720, 5200, 'r', 1],
+  ['Club 55', ['Ramatuelle, Pampelonne'], 650, 6800, 'r', 1],
+  ['La Petite Maison', ['Nice', 'Dubaï'], 340, 2400, 'r', 1],
+  ['Zuma', ['Dubaï, DIFC', 'Londres, Knightsbridge'], 420, 3100, 'r', 1],
+  ['Nammos', ['Mykonos, Psarou'], 1200, 14000, 'r', 2],
+  ['Raspoutine', ['Paris 8e'], 1800, 16000, 'n', 1],
+  ['Jimmy’z', ['Monte-Carlo'], 2400, 28000, 'n', 2],
+  ['Les Caves du Roy', ['Saint-Tropez'], 3500, 42000, 'n', 2],
+  ['Ritz Paris', ['Place Vendôme'], 2400, 26000, 'j', 1],
+  ['Four Seasons George V', ['Paris'], 2200, 24000, 'j', 1],
+  ['Cheval Blanc', ['Courchevel 1850', 'Saint-Tropez', 'Paris'], 4800, 58000, 'j', 2],
+  ['Hôtel du Cap-Eden-Roc', ['Antibes'], 3900, 46000, 'j', 2],
+  ['Burj Al Arab', ['Dubaï'], 3600, 38000, 'j', 2],
+  ['Aman', ['Tokyo', 'Venise', 'Courchevel'], 3200, 34000, 'j', 2],
+  ['Hôtel de Paris', ['Monte-Carlo'], 2600, 29000, 'j', 1],
+  ['Air France La Première', ['Paris CDG → New York JFK', 'Paris CDG → Tokyo HND', 'Paris CDG → Los Angeles'], 9800, 24000, 'j', 1],
+  ['Emirates First Class', ['Paris CDG → Dubaï', 'Dubaï → Maldives'], 7200, 19500, 'j', 1],
+  ['Qatar Airways Qsuite', ['Paris CDG → Doha → Bali'], 6400, 14800, 'j', 1],
+  ['Singapore Airlines Suites', ['Paris CDG → Singapour'], 11800, 26000, 'j', 2],
+  ['VistaJet', ['Jet privé · Le Bourget → Nice', 'Jet privé · Genève → Ibiza', 'Jet privé · Le Bourget → Olbia'], 18000, 95000, 'j', 2],
+  ['NetJets', ['Jet privé · Le Bourget → Courchevel', 'Jet privé · Londres → Mykonos'], 22000, 120000, 'j', 3],
+  ['Ferrari', ['Monaco · Acompte commande', 'Paris · Entretien', 'Maranello · Personnalisation'], 6500, 85000, 'b', 2],
+  ['Lamborghini', ['Paris · Acompte', 'Monaco · Entretien'], 5800, 72000, 'b', 2],
+  ['Rolls-Royce Motor Cars', ['Paris · Acompte Cullinan'], 25000, 140000, 'b', 3],
+  ['Bentley', ['Paris · Entretien', 'Monaco'], 3900, 18000, 'b', 2],
+  ['Porsche Centre', ['Paris Ouest · Entretien', 'Monaco'], 1800, 9500, 'b', 1],
+  ['Sixt', ['Location Lamborghini Urus · Nice', 'Location Rolls-Royce Ghost · Paris'], 2200, 7800, 'j', 1],
+  ['La Casa del Habano', ['Paris', 'Genève', 'Cannes'], 180, 2600, 'b', 1],
+  ['Davidoff of Geneva', ['Genève, Rue de Rive', 'Paris'], 240, 3100, 'b', 1],
+  ['Caves Taillevent', ['Paris 8e'], 650, 18000, 'b', 1],
+  ['Dom Pérignon', ['Moët & Chandon, Épernay'], 900, 9800, 'b', 1],
+  ['La Grande Épicerie', ['Paris, Rue de Sèvres'], 140, 780, 'b', 1],
+  ['Guerlain', ['Paris, Champs-Élysées'], 260, 2900, 'b', 1],
+  ['Dior Spa', ['Plaza Athénée, Paris'], 420, 2400, 'b', 1],
+  ['Christie’s', ['Paris, Avenue Matignon'], 45000, 420000, 'b', 3],
+  ['Sotheby’s', ['Paris, Faubourg Saint-Honoré', 'Monaco'], 38000, 380000, 'b', 3],
+  ['Yacht Charter', ['Monaco · Riva 76', 'Saint-Tropez · 40 m', 'Ibiza · Sunseeker 95'], 14000, 160000, 'j', 3],
+];
+const LUXE_SOLDE = { 1: [85000, 420000], 2: [480000, 3200000], 3: [6500000, 48000000] };
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+function prixLuxe(min, max, niveau, moment) {
+  const f = niveau === 1 ? 0.75 : niveau === 3 ? 1.6 : 1;
+  const v = Math.exp(rnd(Math.log(min), Math.log(max))) * f; // plus souvent vers le bas de la fourchette, comme dans la vraie vie
+  if (moment === 'r' || moment === 'n') return Math.round(v * 10) / 10; // addition : centimes ronds
+  if (v >= 10000) return Math.round(v / 100) * 100;                     // boutique : prix « catalogue »
+  if (v >= 1000) return Math.round(v / 10) * 10;
+  return Math.round(v) - 0.01 * (Math.random() < 0.3);
+}
+function heureLuxe(moment) {
+  const hm = (h1, h2) => { const m = Math.floor(rnd(h1 * 60, h2 * 60)); return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+  if (moment === 'b') return hm(10.5, 19.2);
+  if (moment === 'r') return Math.random() < 0.35 ? hm(12.4, 14.8) : hm(20.2, 23.9);
+  if (moment === 'n') return hm(24.3, 28.2);
+  return hm(6, 22.5);
+}
+function genererLuxe(niveau, nombre) {
+  const pool = LUXE.filter(x => x[5] <= niveau);
+  const jours = Math.max(10, Math.round(nombre * 1.4));
+  const tx = [];
+  let dernier = '';
+  for (let i = 0; i < nombre; i++) {
+    let e; do { e = pick(pool); } while (e[0] === dernier && pool.length > 1);
+    dernier = e[0];
+    const j = i === 0 ? 0 : Math.floor(rnd(0, jours));
+    tx.push({ id: uid(), nom: e[0], detail: pick(e[1]), montant: prixLuxe(e[2], e[3], niveau, e[4]), date: isoDay(-j), heure: heureLuxe(e[4]),
+      attente: j === 0 && Math.random() < 0.5 });
+  }
+  if (nombre >= 12 && Math.random() < 0.7) { // un remboursement de temps en temps, comme un vrai relevé
+    const b = pick(tx.filter(t => t.montant > 500));
+    if (b) tx.push({ id: uid(), nom: b.nom, detail: 'Remboursement', montant: -b.montant, date: isoDay(-Math.floor(rnd(0, 6))), heure: heureLuxe('b') });
+  }
+  return tx;
+}
+function luxeSheet(c, after) {
+  let niveau = 2, nombre = 25, solde = true;
+  const sh = sheet({
+    title: 'Historique de luxe', right: 'Générer',
+    body: h('div', null,
+      h('div', { class: 'up-hero' }, h('div', { class: 'up-star' }, '✦'), h('h2', null, 'Un historique de luxe en un geste')),
+      h('h4', null, 'Niveau'),
+      seg([['1', 'Luxe'], ['2', 'Grand luxe'], ['3', 'Milliardaire']], '2', v => { niveau = +v; }),
+      h('h4', null, 'Transactions'),
+      seg([['12', '12'], ['25', '25'], ['50', '50']], '25', v => { nombre = +v; }),
+      h('h4', null, 'Solde'),
+      seg([['1', 'Générer le solde'], ['0', 'Garder le solde']], '1', v => { solde = v === '1'; }),
+      h('p', { class: 'note' }, 'Mode, joaillerie, montres, grandes tables, palaces, jets, voitures, cigares… Remplace l’historique de cette carte. Génère à nouveau pour une autre version.')),
+    onRight: () => {
+      c.tx = genererLuxe(niveau, nombre);
+      if (solde) { const [a, b] = LUXE_SOLDE[niveau]; c.solde = String(Math.round(Math.exp(rnd(Math.log(a), Math.log(b))) * 100) / 100); c.soldeCache = false; }
+      save(); sh.close(); buildDetail(); renderStack(); after?.();
+      toast('Historique généré');
+    },
+  });
+}
+
 function txRow(t, onclick) {
   const quand = relDate(t.date) + (t.heure ? ', ' + t.heure : '');
   return h('button', { class: 'row tx', onclick },
@@ -841,7 +974,8 @@ function historySheet(c) {
     const list = sortTx(c.tx);
     sh.set(null, h('div', null,
       h('div', { class: 'group' }, field('Titre', titre)),
-      h('div', { class: 'group' }, h('button', { class: 'row blue', onclick: () => editTx(c, null, draw) }, '+ Ajouter une transaction')),
+      h('div', { class: 'group' }, h('button', { class: 'row blue', onclick: () => editTx(c, null, draw) }, '+ Ajouter une transaction'),
+        h('button', { class: 'row blue', onclick: () => luxeSheet(c, draw) }, '✦ Générer un historique de luxe')),
       list.length ? h('div', { class: 'group' }, list.map(t => txRow(t, () => editTx(c, t, draw)))) : h('p', { class: 'note', style: { margin: '0 16px 24px' } }, 'Ton historique est vide.'),
       list.length ? h('div', { class: 'group' }, h('button', { class: 'row red center', onclick: () => actionSheet('Effacer tout l’historique de cette carte ?', [{
         label: 'Effacer l’historique', cls: 'red', run: () => { c.tx = []; save(); buildDetail(); draw(); },
@@ -1149,6 +1283,7 @@ function homeMenu() {
     ON_SITE && !compte ? { label: 'Se connecter', cls: 'bold', run: loginSheet } : null,
     { label: 'Personnaliser le solde', run: () => pickCard('Solde', editSolde) },
     { label: 'Personnaliser l’historique', run: () => pickCard('Historique', historySheet) },
+    { label: '✦ Générer un historique de luxe', run: () => pickCard('Historique de luxe', c => luxeSheet(c)) },
     FACE.off
       ? { label: 'Activer Face ID', cls: 'bold', run: () => { localStorage.removeItem('faceid-off'); toast('Face ID activé'); } }
       : { label: 'Désactiver Face ID', cls: 'red', run: () => { localStorage.setItem('faceid-off', '1'); toast('Face ID désactivé'); } },
