@@ -243,7 +243,7 @@ button.row:active, .row.tap:active { background: rgba(255, 255, 255, .08); }
 .seg button.on { background: #636366; box-shadow: 0 3px 8px rgba(0, 0, 0, .12); }
 
 .designs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 24px; }
-.designs button { aspect-ratio: 1.586; border-radius: 9px; background-size: cover; background-position: center; outline: 3px solid transparent; outline-offset: 2px; transition: outline-color .15s, transform .15s; }
+.designs button { aspect-ratio: 1.586; border-radius: 9px; background: #2c2c2e center/cover no-repeat; outline: 3px solid transparent; outline-offset: 2px; transition: outline-color .15s, transform .15s; }
 .designs button.on { outline-color: var(--blue); }
 .designs button:active { transform: scale(.96); }
 
@@ -327,12 +327,12 @@ body.detail.locked #detail { opacity: 0; pointer-events: none; transform: transl
 .catalog { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; margin-bottom: 26px; }
 .cat-tile { position: relative; text-align: left; min-width: 0; transition: transform .15s; }
 .cat-tile:active { transform: scale(.96); }
-.cat-tile img {
-  display: block; width: 100%; aspect-ratio: 1.586; object-fit: cover; border-radius: 9px;
-  background: #2c2c2e; pointer-events: none; -webkit-touch-callout: none;
+.cat-img {
+  display: block; width: 100%; aspect-ratio: 1.586; border-radius: 9px;
+  background: #2c2c2e center/cover no-repeat; pointer-events: none;
   outline: 3px solid transparent; outline-offset: 2px; transition: outline-color .15s;
 }
-.cat-tile.on img { outline-color: var(--blue); }
+.cat-tile.on .cat-img { outline-color: var(--blue); }
 .cat-badge {
   position: absolute; top: 7px; right: 7px; width: 26px; height: 26px; border-radius: 50%;
   display: grid; place-items: center; color: #fff;
@@ -345,3 +345,8 @@ body.detail.locked #detail { opacity: 0; pointer-events: none; transform: transl
 .cat-tile.on .b-ck { display: block; }
 .cat-tile.on .b-pl { display: none; }
 .cat-name { font-size: 13px; color: var(--l2); margin-top: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Solde (toujours visible, touchable) */
+button.balance { display: block; width: 100%; text-align: left; }
+button.balance:active { background: #2a2a2c; }
+.bal-hint { display: block; color: var(--blue); font-size: 15px; margin-top: 4px; }

@@ -5,9 +5,11 @@
    Données stockées sur l'appareil (IndexedDB), rien n'est envoyé.
    ========================================================= */
 
-// Le catalogue Basecarte vient de catalogue.js (CATALOGUE, COLLECTIONS)
-const DESIGNS = CATALOGUE.map(([id, nom]) => [id, nom]);
-const DEFAULT_IMG = `catalogue/${CATALOGUE[0][0]}.jpg`;
+// Le catalogue Basecarte : copie de secours dans catalogue.js, rechargé en direct depuis basecarte.com.
+// Une entrée = [id, nom, collection, image, taille de l'image]
+const SITE = 'https://basecarte.com';
+let DEFAULT_IMG = CATALOGUE[0][3];
+const catEntry = id => CATALOGUE.find(x => x[0] === id);
 const COLORS = ['#1c1c1e', '#3a3a3c', '#0a84ff', '#5e5ce6', '#bf5af2', '#ff375f',
   '#ff453a', '#ff9f0a', '#ffd60a', '#30d158', '#00c7be', '#64d2ff'];
 const TYPES = {
@@ -102,15 +104,16 @@ function save() {
   saveTimer = setTimeout(() => DB.set('state', state).catch(err => alert("Impossible d'enregistrer : " + err.message)), 120);
 }
 
+const fromCat = i => { const [catalogue, nom, , image, taille] = CATALOGUE[i]; return { catalogue, nom, image, taille }; };
 function seed() {
   const tx = (nom, montant, j, detail) => ({ id: uid(), nom, montant, date: isoDay(-j), detail });
   return [
-    { id: uid(), type: 'bancaire', nom: 'Basecarte Sunset', sous: 'Débit', last4: '4821', image: 'cartes/neonsunset.jpg', exemple: true,
+    { id: uid(), type: 'bancaire', ...fromCat(0), sous: 'Débit', last4: '4821', exemple: true,
       tx: [tx('Boulangerie', 4.6, 0, 'Pain et viennoiseries'), tx('Métro', 2.15, 1, 'Transport'), tx('Supermarché', 38.9, 2, 'Courses'),
         tx('Remboursement', -12, 4, 'Virement reçu'), tx('Café', 3.2, 6, 'Restauration')] },
-    { id: uid(), type: 'bancaire', nom: 'Basecarte Nuit', sous: 'Crédit', last4: '0937', image: 'cartes/wallnuit.jpg', solde: '1240.50', exemple: true,
+    { id: uid(), type: 'bancaire', ...fromCat(1), sous: 'Crédit', last4: '0937', solde: '1240.50', exemple: true,
       tx: [tx('Cinéma', 11.5, 1, 'Loisirs'), tx('Librairie', 18, 3, 'Livres')] },
-    { id: uid(), type: 'bancaire', nom: 'Basecarte Or rose', sous: 'Débit', last4: '5512', image: 'cartes/eliteorrose.jpg', exemple: true, tx: [] },
+    { id: uid(), type: 'bancaire', ...fromCat(2), sous: 'Débit', last4: '5512', exemple: true, tx: [] },
     { id: uid(), type: 'fidelite', nom: 'Café du coin', couleur: '#30d158', code: 'CAFE20260417', points: '7', exemple: true },
     { id: uid(), type: 'pass', nom: 'Concert', couleur: '#bf5af2', date: isoDay(24), lieu: 'Paris', code: 'TICKET-8841', exemple: true },
   ];
@@ -147,7 +150,7 @@ function measure() {
 /* ---------- Face d'une carte ---------- */
 function face(c) {
   const el = h('div', { class: 'face' });
-  if (c.image) el.style.backgroundImage = `url("${c.image}")`;
+  if (c.image) { el.style.backgroundImage = `url("${c.image}")`; if (c.taille) el.style.backgroundSize = c.taille; }
   else el.style.background = grad(c.couleur || '#1c1c1e');
   if (c.image) return el;
   el.append(h('div', { class: 'f-name' }, c.nom || TYPES[c.type]));
@@ -259,7 +262,12 @@ function switchCard(dir) {
 /* ---------- Face ID (via une clé d'accès / passkey) ----------
    Le navigateur demande Face ID à l'iPhone. Aucune donnée de visage
    n'est lue par l'app : iOS répond seulement « vérifié » ou « refusé ». */
-const FACE = { dispo: false, get id() { return localStorage.getItem('faceid-cred'); } };
+const FACE = {
+  dispo: null, // null = pas encore su, false = pas de Face ID sur cet appareil
+  get id() { return localStorage.getItem('faceid-cred'); },
+  get off() { return localStorage.getItem('faceid-off') === '1'; },
+  get actif() { return !this.off && !!window.PublicKeyCredential && this.dispo !== false; },
+};
 const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
 const unb64 = str => Uint8Array.from(atob(str), ch => ch.charCodeAt(0));
 let locked = false;
@@ -283,8 +291,10 @@ function faceCheck() {
   } });
 }
 function tapCard(id) {
-  if (!FACE.id) return openCard(id);
-  const check = faceCheck(); // tout de suite : iOS n'accepte Face ID que pendant le toucher
+  if (!FACE.actif) return openCard(id);
+  // Appelé tout de suite : iOS n'accepte Face ID que pendant le toucher.
+  // La toute première fois, on crée la clé d'accès (Face ID aussi), ensuite on la vérifie.
+  const check = FACE.id ? faceCheck() : faceSetup();
   locked = true;
   document.body.classList.add('locked');
   setLock('scan');
@@ -426,7 +436,9 @@ function buildDetail() {
 
   if (c.type === 'bancaire') {
     const solde = parseNum(c.solde);
-    if (solde != null) box.append(h('div', { class: 'group balance' }, h('small', null, 'Solde'), h('b', null, euro.format(solde))));
+    box.append(h('button', { class: 'group balance', onclick: () => editSolde(c) },
+      h('small', null, 'Solde'), h('b', null, solde != null ? euro.format(solde) : '— €'),
+      solde == null ? h('span', { class: 'bal-hint' }, 'Touche pour indiquer le solde') : null));
     box.append(h('div', { class: 'sec-h' }, h('h3', null, 'Dernières transactions'), h('button', { onclick: () => editTx(c) }, 'Ajouter')));
     const list = [...(c.tx || [])].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
     if (!list.length) box.append(h('div', { class: 'group nothing' }, 'Aucune transaction pour le moment.'));
@@ -504,6 +516,86 @@ function seg(options, value, onChange) {
   return el;
 }
 
+/* ---------- Catalogue Basecarte en direct ---------- */
+const lazyIO = 'IntersectionObserver' in window ? new IntersectionObserver(entries => entries.forEach(en => {
+  if (!en.isIntersecting) return;
+  en.target.style.backgroundImage = `url("${en.target.dataset.bg}")`;
+  lazyIO.unobserve(en.target);
+}), { rootMargin: '400px' }) : null;
+function lazyBg(el, url, size) {
+  el.dataset.bg = url;
+  if (size) el.style.backgroundSize = size;
+  if (lazyIO) lazyIO.observe(el); else el.style.backgroundImage = `url("${url}")`;
+  return el;
+}
+
+// Lit la page basecarte.com/designs : collections, noms, et le visuel de chaque carte (dans le CSS du site).
+async function fetchCatalog() {
+  const html = await (await fetch(SITE + '/designs', { cache: 'no-store' })).text();
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const hrefs = [...doc.querySelectorAll('link[rel="stylesheet"]')].map(l => new URL(l.getAttribute('href'), SITE).href);
+  const css = (await Promise.all(hrefs.map(u => fetch(u).then(r => r.ok ? r.text() : '').catch(() => '')))).join('\n');
+  const rules = {};
+  for (const m of css.matchAll(/\.d-([a-z0-9]+)\{([^}]*)\}/g)) {
+    const u = m[2].match(/url\(["']?([^"')]+)["']?\)/);
+    if (!u) continue;
+    const sz = m[2].match(/\/(cover|contain|[\d.]+%(?:\s+[\d.]+%)?)/);
+    rules[m[1]] = [new URL(u[1], SITE).href, sz ? sz[1] : 'cover'];
+  }
+  const collections = [], cartes = [];
+  doc.querySelectorAll('section.dp-coll').forEach((sec, k) => {
+    const items = [];
+    sec.querySelectorAll('.dp-card').forEach(b => {
+      const bg = b.querySelector('[class*="d-"]');
+      const id = bg && [...bg.classList].find(x => x.startsWith('d-'))?.slice(2);
+      const nom = b.querySelector('span')?.textContent.trim();
+      if (id && nom && rules[id]) items.push([id, nom, 'c' + k, ...rules[id]]);
+    });
+    if (items.length) { collections.push(['c' + k, sec.querySelector('h2')?.textContent.trim() || 'Basecarte']); cartes.push(...items); }
+  });
+  if (cartes.length < 5) throw new Error('catalogue introuvable');
+  return { cartes, collections, date: Date.now() };
+}
+
+// Applique un catalogue et met à jour les cartes déjà ajoutées (nom et visuel du site).
+function applyCatalog(data) {
+  if (!data?.cartes?.length) return;
+  CATALOGUE = data.cartes;
+  COLLECTIONS = data.collections;
+  DEFAULT_IMG = CATALOGUE[0][3];
+  let changed = false;
+  for (const c of state.cartes) {
+    const e = c.catalogue && catEntry(c.catalogue);
+    if (!e) continue;
+    if (!c.image?.startsWith('data:') && c.image !== e[3]) { c.image = e[3]; changed = true; }
+    if (c.taille !== e[4]) { c.taille = e[4]; changed = true; }
+    if (!c.nomPerso && c.nom !== e[1]) { c.nom = e[1]; changed = true; }
+  }
+  if (changed) { save(); renderStack(); if (mode === 'detail') buildDetail(); }
+}
+
+async function loadCatalog() {
+  try { applyCatalog(await DB.get('catalogue')); } catch {}
+  try {
+    const data = await fetchCatalog();
+    DB.set('catalogue', data).catch(() => {});
+    applyCatalog(data);
+  } catch {} // hors ligne : on garde la dernière version connue
+}
+
+// Anciennes versions de l'app : cartes ajoutées avec des copies d'images → on les relie au site.
+const sameName = (a, b) => (a || '').replace(/®/g, '').trim() === (b || '').replace(/®/g, '').trim();
+function migrate() {
+  const oldExamples = state.cartes.filter(c => c.exemple && c.type === 'bancaire' && c.image?.startsWith('cartes/'));
+  oldExamples.forEach((c, i) => { if (CATALOGUE[i]) Object.assign(c, fromCat(i)); });
+  for (const c of state.cartes) {
+    const m = c.image?.match(/^(?:catalogue|cartes)\/([a-z0-9]+)\.jpg$/);
+    if (!m || c.exemple || !catEntry(m[1])) continue;
+    c.catalogue ||= m[1];
+    c.nomPerso = sameName(c.nom, catEntry(c.catalogue)[1]) ? false : true; // nom choisi par toi : on le garde
+  }
+}
+
 /* ---------- Catalogue Basecarte (bouton +) ---------- */
 function catalogSheet() {
   const sh = sheet({ title: 'Cartes Basecarte', left: 'Fermer', right: 'OK', onRight: () => sh.close() });
@@ -517,7 +609,8 @@ function catalogSheet() {
       if (c.tx?.length) actionSheet(`« ${c.nom} » contient des transactions. La retirer quand même ?`, [{ label: 'Retirer la carte', cls: 'red', run: remove }]);
       else remove();
     } else {
-      state.cartes.unshift({ id: uid(), type: 'bancaire', nom, sous: 'Débit', image: `catalogue/${id}.jpg`, catalogue: id, tx: [] });
+      const e = catEntry(id);
+      state.cartes.unshift({ id: uid(), type: 'bancaire', nom, sous: 'Débit', image: e[3], taille: e[4], catalogue: id, tx: [] });
       save(); renderStack(); refresh();
     }
   };
@@ -525,9 +618,9 @@ function catalogSheet() {
     h('p', { class: 'note', style: { margin: '0 4px 16px' } }, 'Touche une carte pour l’ajouter à Wallet, touche-la encore pour la retirer.'),
     COLLECTIONS.map(([cat, titre]) => [
       h('h4', null, titre),
-      h('div', { class: 'catalog' }, CATALOGUE.filter(x => x[2] === cat).map(([id, nom]) => {
-        const t = h('button', { type: 'button', class: 'cat-tile', onclick: () => toggle(id, nom) },
-          h('img', { src: `catalogue/mini/${id}.jpg`, alt: '', loading: 'lazy', decoding: 'async' }),
+      h('div', { class: 'catalog' }, CATALOGUE.filter(x => x[2] === cat).map(([id, nom, , img, taille]) => {
+        const t = h('button', { type: 'button', class: 'cat-tile', 'aria-label': nom, onclick: () => toggle(id, nom) },
+          lazyBg(h('div', { class: 'cat-img' }), img, taille),
           h('div', { class: 'cat-badge', html: `<span class="b-pl">${ICON.plusSm}</span><span class="b-ck">${ICON.checkSm}</span>` }),
           h('div', { class: 'cat-name' }, nom));
         tiles.set(id, t);
@@ -551,7 +644,7 @@ function addCard() {
   sh.set(null, h('div', null,
     h('h4', null, 'Type de carte'),
     h('div', { class: 'group choices' },
-      choice('bancaire', 'Design Basecarte ou ta propre photo', `url(catalogue/mini/${CATALOGUE[0][0]}.jpg) center/cover`),
+      choice('bancaire', 'Design Basecarte ou ta propre photo', `url("${CATALOGUE[0][3]}") center/cover`),
       choice('fidelite', 'Avec code-barres à scanner en caisse', grad('#30d158')),
       choice('pass', 'Concert, évènement, transport', grad('#bf5af2'))),
     h('p', { class: 'note', style: { marginTop: '-14px' } }, 'Tes cartes restent uniquement sur cet appareil.')));
@@ -560,7 +653,7 @@ function addCard() {
 function cardForm(type, existing, sh) {
   const c = existing ? structuredClone(existing) : {
     id: uid(), type, nom: '', sous: 'Débit', tx: [],
-    image: type === 'bancaire' ? DEFAULT_IMG : null,
+    ...(type === 'bancaire' ? fromCat(0) : { image: null }), nom: '',
     couleur: type === 'fidelite' ? '#30d158' : type === 'pass' ? '#bf5af2' : '#0a84ff',
   };
   let look = c.image ? (c.image.startsWith('data:') ? 'photo' : 'design') : 'couleur';
@@ -578,10 +671,9 @@ function cardForm(type, existing, sh) {
   const drawLook = () => {
     lookBox.innerHTML = '';
     if (look === 'design') {
-      lookBox.append(h('div', { class: 'designs' }, DESIGNS.map(([id, label]) => {
-        const src = `catalogue/${id}.jpg`;
-        return h('button', { type: 'button', 'aria-label': label, class: c.image === src ? 'on' : '', style: { backgroundImage: `url(catalogue/mini/${id}.jpg)` },
-          onclick: e => { c.image = src; lookBox.querySelectorAll('.designs button').forEach(b => b.classList.remove('on')); e.currentTarget.classList.add('on'); drawPrev(); } });
+      lookBox.append(h('div', { class: 'designs' }, CATALOGUE.map(([id, label, , src, taille]) => {
+        return lazyBg(h('button', { type: 'button', 'aria-label': label, class: c.catalogue === id ? 'on' : '',
+          onclick: e => { c.image = src; c.taille = taille; c.catalogue = id; lookBox.querySelectorAll('.designs button').forEach(b => b.classList.remove('on')); e.currentTarget.classList.add('on'); drawPrev(); } }), src, taille);
       })));
     } else if (look === 'photo') {
       lookBox.append(h('div', { class: 'group' }, h('button', { type: 'button', class: 'row blue center', onclick: () => pickPhoto(url => { c.image = url; drawPrev(); }) },
@@ -596,8 +688,9 @@ function cardForm(type, existing, sh) {
   };
   const setLook = v => {
     look = v;
+    if (v !== 'design') { c.catalogue = null; c.taille = null; }
     if (v === 'couleur') c.image = null;
-    if (v === 'design' && (!c.image || c.image.startsWith('data:'))) c.image = DEFAULT_IMG;
+    if (v === 'design' && (!c.image || c.image.startsWith('data:'))) Object.assign(c, fromCat(0), { nom: c.nom });
     if (v === 'photo') { if (!c.image?.startsWith('data:')) { c.image = null; pickPhoto(url => { c.image = url; drawPrev(); drawLook(); }); } }
     drawLook(); drawPrev();
   };
@@ -638,8 +731,10 @@ function cardForm(type, existing, sh) {
       h('input', { value: c.notes || '', placeholder: 'Facultatif', style: { textAlign: 'left' }, oninput: e => { c.notes = e.target.value; } })))) : null);
 
   const done = () => {
-    if (!c.nom?.trim()) c.nom = c.type === 'bancaire' ? 'Ma carte' : TYPES[c.type];
+    const ce = c.catalogue && catEntry(c.catalogue);
+    if (!c.nom?.trim()) c.nom = ce ? ce[1] : c.type === 'bancaire' ? 'Ma carte' : TYPES[c.type];
     c.nom = c.nom.trim();
+    c.nomPerso = !!ce && !sameName(c.nom, ce[1]);
     if (look === 'photo' && !c.image) { alert('Choisis une photo, ou prends un design ou une couleur.'); return; }
     if (existing) {
       const i = state.cartes.findIndex(x => x.id === c.id);
@@ -688,6 +783,20 @@ function pickPhoto(cb) {
     img.src = url;
   };
   input.click();
+}
+
+function editSolde(c) {
+  const input = h('input', { value: c.solde != null && c.solde !== '' ? String(c.solde).replace('.', ',') : '', placeholder: '0,00 €', inputMode: 'decimal' });
+  const sh = sheet({
+    title: 'Solde', right: 'OK',
+    body: h('div', null, h('div', { class: 'group' }, field('Solde', input))),
+    onRight: () => {
+      const v = input.value.trim();
+      c.solde = v === '' ? '' : String(parseNum(v) ?? c.solde ?? '');
+      save(); sh.close(); buildDetail();
+    },
+  });
+  setTimeout(() => input.focus(), 450);
 }
 
 /* ---------- Transactions ---------- */
@@ -755,11 +864,9 @@ function deleteCard(id) {
 /* ---------- Menu « ••• » de l'accueil ---------- */
 function homeMenu() {
   const actions = [];
-  if (FACE.dispo) actions.push(FACE.id
-    ? { label: 'Désactiver Face ID', run: () => { localStorage.removeItem('faceid-cred'); toast('Face ID désactivé'); } }
-    : { label: 'Activer Face ID', cls: 'bold', direct: true, run: () => faceSetup()
-        .then(() => toast('Face ID activé. Touche une carte pour essayer.'))
-        .catch(e => toast(e.name === 'NotAllowedError' ? 'Activation annulée' : "Face ID n'a pas pu être activé")) });
+  if (window.PublicKeyCredential && FACE.dispo !== false) actions.push(FACE.off
+    ? { label: 'Activer Face ID', cls: 'bold', run: () => { localStorage.removeItem('faceid-off'); toast('Face ID activé : touche une carte'); } }
+    : { label: 'Désactiver Face ID', run: () => { localStorage.setItem('faceid-off', '1'); toast('Face ID désactivé'); } });
   if (state.cartes.some(c => c.exemple)) actions.push({ label: 'Supprimer les cartes d’exemple', cls: 'red', run: () => { state.cartes = state.cartes.filter(c => !c.exemple); save(); renderStack(); } });
   actions.push({ label: 'Exporter une sauvegarde', run: exportData });
   actions.push({ label: 'Importer une sauvegarde', run: () => $('#fileImport').click() });
@@ -808,21 +915,24 @@ async function start() {
   $('#btnMenu').onclick = homeMenu;
   $('#btnDone').onclick = closeCard;
   $('#btnCardMenu').onclick = cardMenu;
-  $('#lockRetry').onclick = () => { setLock('scan'); waitFace(faceCheck()); };
+  $('#lockRetry').onclick = () => { setLock('scan'); waitFace(FACE.id ? faceCheck() : faceSetup()); };
   window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable?.()
     .then(ok => { FACE.dispo = ok; }).catch(() => {});
   // Quand l'app passe en arrière-plan, la carte ouverte se referme (Face ID redemandé au retour).
-  document.addEventListener('visibilitychange', () => { if (document.hidden && FACE.id && mode === 'detail' && !locked) closeCard(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && FACE.actif && mode === 'detail' && !locked) closeCard(); });
 
   measure();
   try {
     const saved = await DB.get('state');
     state = saved && Array.isArray(saved.cartes) ? saved : { cartes: seed() };
-    if (!saved) save();
+    migrate();
+    save();
   } catch {
     state = { cartes: seed() };
   }
+  applyCatalog({ cartes: CATALOGUE, collections: COLLECTIONS });
   renderStack();
+  loadCatalog();
   installHint();
   navigator.storage?.persist?.();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
