@@ -295,7 +295,7 @@ button.row:active, .row.tap:active { background: rgba(255, 255, 255, .08); }
 }
 #hint b { color: var(--l1); font-weight: 600; }
 body.detail #hint { opacity: 0; pointer-events: none; }
-.hint-ic { width: 40px; height: 40px; border-radius: 10px; flex: none; background: url(icons/icon-180.png) center/cover; }
+.hint-ic { width: 40px; height: 40px; border-radius: 10px; flex: none; background: url(icons/icon-180.png?v=2) center/cover; }
 .share-ic { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; }
 .share-ic svg { width: 14px; height: 14px; color: var(--blue); }
 .hint-x { width: 28px; height: 28px; border-radius: 50%; background: var(--fill); font-size: 12px; flex: none; color: var(--l2); }
