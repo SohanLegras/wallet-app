@@ -51,7 +51,7 @@ body.detail #scroller { overflow: hidden; }
 .top {
   display: flex; align-items: center; justify-content: space-between;
   width: calc(var(--cw) + 3px);
-  margin: 0 auto 15px calc((100% - var(--cw)) / 2);
+  margin: 0 auto 26px calc((100% - var(--cw)) / 2); /* un peu plus d'air entre le titre et les cartes */
   padding-top: max(calc(var(--st) + 20px), 15px); /* 20 pt sous la barre d'état : hors du flou qu'iOS y dessine */
   transition: opacity .3s var(--ease);
 }
@@ -162,7 +162,8 @@ body.detail .slot.sel { touch-action: none; }
   opacity: 0; pointer-events: none;
   transition: opacity .25s;
 }
-body.detail #dtop { opacity: 1; pointer-events: auto; transition: opacity .35s .15s; }
+/* Carte ouverte : plus de « Terminé » ni de ••• ni de solde/transactions : seulement la carte. On touche ailleurs pour refermer. */
+body.detail #dtop, body.detail #detail { display: none; }
 
 #detail {
   position: fixed; left: 0; right: 0; z-index: 40;

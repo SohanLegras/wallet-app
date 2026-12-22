@@ -136,7 +136,7 @@ function barcodeSVG(text) {
 }
 
 /* ---------- Mesures ---------- */
-let CW = 358, CH = 226, PEEK = 60, ST = 0, SB = 0;
+let CW = 358, CH = 226, PEEK = 60, ST = 0, SB = 0, DETAIL_TOP = 0;
 function measure() {
   CW = Math.min(innerWidth, 520) - 46; // 23 pt de marge (nombre entier : texte et bords bien nets)
   CH = Math.round(CW / 1.586);
@@ -208,8 +208,11 @@ function layout() {
   }
   // Mode détail : la carte choisie en haut, les autres rangées en bas de l'écran.
   const base = stackEl.getBoundingClientRect().top;
-  const topY = Math.max(ST + 20, 15) + 67; // sous les boutons (placés 20 pt sous la barre d'état), 24 pt d'air comme dans l'app Cartes
+  // Carte ouverte : seule, au milieu de l'espace libre (Face ID et la coche s'affichent au-dessus, puis disparaissent)
   const botY = innerHeight - SB - 58;
+  const haut = Math.max(ST + 20, 15);
+  const topY = Math.round((haut + (list.length > 1 ? botY : innerHeight - SB)) / 2 - CH / 2 + 10);
+  DETAIL_TOP = topY;
   let j = 0;
   list.forEach(c => {
     const s = slots.get(c.id);
@@ -294,7 +297,8 @@ function placeFace() {
   el.style.width = 440 * FACE_K + 'px';
   el.style.height = 370 * FACE_K + 'px';
   el.style.left = (innerWidth / 2 - 219.5 * FACE_K) + 'px';
-  const centreY = ST >= 51 ? Math.max(ST + 20, 15) + 58 + 70 : innerHeight / 2; // centre du carré de 140 pt
+  const haut = Math.max(ST + 20, 15);
+  const centreY = DETAIL_TOP > haut + 150 ? (haut + DETAIL_TOP) / 2 : haut + 75; // centre du carré de 140 pt, au-dessus de la carte
   el.style.top = (island ? Math.max(ST - 48, 11) - 39.5 * FACE_K : centreY - 184.5 * FACE_K) + 'px';
   return island;
 }
@@ -392,6 +396,12 @@ function endGesture(e) {
   else if (G.axis === 'y' && G.dy > 90) closeCard();
 }
 addEventListener('pointerup', endGesture);
+// Carte ouverte : toucher n'importe où ailleurs la referme (comme le bouton « Terminé », qui n'existe plus)
+document.addEventListener('click', e => {
+  if (mode !== 'detail' || locked) return;
+  if (e.target.closest('.slot, .sheet, .backdrop, .aslayer, .toast')) return;
+  closeCard();
+});
 addEventListener('pointercancel', endGesture);
 document.addEventListener('touchmove', e => {
   if (g && (g.dragging || (mode === 'detail' && g.id === selId))) e.preventDefault();
@@ -1414,6 +1424,7 @@ function homeMenu() {
     { label: 'Personnaliser le solde', run: () => pickCard('Solde', editSolde) },
     { label: 'Personnaliser l’historique', run: () => pickCard('Historique', historySheet) },
     { label: '✦ Générer un historique de luxe', run: () => pickCard('Historique de luxe', c => luxeSheet(c)) },
+    { label: 'Modifier ou retirer une carte', run: () => pickCard('Carte', c => { selId = c.id; cardMenu(); }, true) },
     FACE.off
       ? { label: 'Activer Face ID', cls: 'bold', run: () => { localStorage.removeItem('faceid-off'); toast('Face ID activé'); } }
       : { label: 'Désactiver Face ID', cls: 'red', run: () => { localStorage.setItem('faceid-off', '1'); toast('Face ID désactivé'); } },
@@ -1422,8 +1433,8 @@ function homeMenu() {
 }
 
 // Choisir une carte (depuis l'accueil) avant de modifier son solde ou son historique
-function pickCard(titre, cb) {
-  const cards = state.cartes.filter(c => c.type === 'bancaire');
+function pickCard(titre, cb, toutes = false) {
+  const cards = state.cartes.filter(c => toutes || c.type === 'bancaire');
   if (!cards.length) return toast('Ajoute d’abord une carte avec le bouton +');
   if (cards.length === 1) return cb(cards[0]);
   const sh = sheet({ title: titre, left: 'Annuler' });
