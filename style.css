@@ -46,7 +46,7 @@ svg { display: block; }
 body.detail #scroller { overflow: hidden; }
 
 /* En-tête mesuré sur une capture de l'app Cartes (Wallet) d'iOS récent :
-   titre 34 pt gras aligné sur le bord gauche des cartes, boutons de 43 pt
+   titre 33 pt gras : le « W » tombe pile sur le bord gauche des cartes, boutons de 43 pt
    à 20 pt du bord droit, 14,6 pt d'espace avant la première carte. */
 .top {
   display: flex; align-items: center; justify-content: space-between;
@@ -55,7 +55,7 @@ body.detail #scroller { overflow: hidden; }
   padding-top: calc(max(var(--st), 10px) + 5px);
   transition: opacity .3s var(--ease);
 }
-.top h1 { font: 700 33px/43px -apple-system, "SF Pro Display", system-ui, sans-serif; letter-spacing: 0; margin-left: 1px; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+.top h1 { font: 700 33px/43px -apple-system, "SF Pro Display", system-ui, sans-serif; letter-spacing: 0; margin-left: -.7px; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
 body.detail .top { opacity: 0; pointer-events: none; }
 .actions { display: flex; gap: 10px; }
 /* Capsule loupe + ••• */
