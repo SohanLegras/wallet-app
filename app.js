@@ -1148,6 +1148,29 @@ function searchSheet() {
 }
 
 /* ---------- Site Basecarte : compte et achats (Stripe) ---------- */
+// Cartes retirées (achat remboursé ou contesté, session perdue) : mises de côté avec leur solde et
+// leur historique, et rendues telles quelles si l'accès revient. Jamais affichées entre-temps.
+const MISE_DE_COTE = 'cartes-retirees';
+const lireCote = () => { try { return JSON.parse(localStorage.getItem(MISE_DE_COTE)) || {}; } catch { return {}; } };
+const ecrireCote = mc => { try { localStorage.setItem(MISE_DE_COTE, JSON.stringify(mc)); } catch {} };
+function retirerNonPayees(email) {
+  const garder = [], retirees = [];
+  for (const c of state.cartes) (c.catalogue && !OFFRE.owns(c.catalogue) ? retirees : garder).push(c);
+  if (!retirees.length) return 0;
+  let mc = lireCote();
+  if (mc.email !== email) mc = { email, cartes: [] };
+  mc.cartes = [...retirees, ...(mc.cartes || []).filter(x => !retirees.some(r => r.catalogue === x.catalogue))].slice(0, 60);
+  ecrireCote(mc);
+  state.cartes = garder; save(); renderStack();
+  return retirees.length;
+}
+function carteRendue(id, email) {
+  const mc = lireCote();
+  const c = mc.email === email && (mc.cartes || []).find(x => x.catalogue === id);
+  if (!c) return cardFromCatalog(id);
+  mc.cartes = mc.cartes.filter(x => x !== c); ecrireCote(mc);
+  return c;
+}
 const deviceId = () => localStorage.getItem('appareil') || (localStorage.setItem('appareil', uid() + uid()), localStorage.getItem('appareil'));
 let lastSync = 0;
 async function syncDroits({ apresPaiement = false, essai = 0 } = {}) {
@@ -1157,7 +1180,8 @@ async function syncDroits({ apresPaiement = false, essai = 0 } = {}) {
   try { d = await (await fetch('/compte/droits', { cache: 'no-store', credentials: 'same-origin' })).json(); } catch { return; } // hors ligne : on garde le dernier état
   if (!d || d.erreur) return;
   if (!d.connecte) {
-    if (localStorage.getItem('compte')) { localStorage.removeItem('compte'); OFFRE.set(SANS_OFFRE); }
+    const ancien = localStorage.getItem('compte');
+    if (ancien) { localStorage.removeItem('compte'); OFFRE.set(SANS_OFFRE); retirerNonPayees(ancien); }
     drawEmpty();
     return;
   }
@@ -1169,13 +1193,16 @@ async function syncDroits({ apresPaiement = false, essai = 0 } = {}) {
   if (premier) {
     // Première ouverture pour ce client : son Wallet contient la carte qu'il a achetée (et personnalisée)
     const ids = d.toutes ? [d.derniere || offre.cartes[0] || CATALOGUE[0][0]] : offre.cartes;
-    state.cartes = ids.filter(catEntry).map(cardFromCatalog);
-    save(); renderStack();
+    state.cartes = ids.filter(catEntry).map(id => carteRendue(id, d.email));
+    save(); renderStack(); drawEmpty();
     return;
   }
+  // Vérification à chaque ouverture : une carte qui n'est plus payée (remboursement, litige) disparaît
+  const retirees = retirerNonPayees(d.email);
+  if (retirees) toast(retirees > 1 ? 'Des cartes ne font plus partie de tes achats' : 'Une carte ne fait plus partie de tes achats');
   // Après un paiement : les cartes débloquées s'ajoutent au Wallet
   const nouvelles = offre.type === 'cartes' ? offre.cartes.filter(id => !(avant.cartes || []).includes(id)) : [];
-  for (const id of nouvelles) if (catEntry(id) && !state.cartes.some(c => c.catalogue === id)) state.cartes.unshift(cardFromCatalog(id));
+  for (const id of nouvelles) if (catEntry(id) && !state.cartes.some(c => c.catalogue === id)) state.cartes.unshift(carteRendue(id, d.email));
   if (nouvelles.length) { save(); renderStack(); }
   drawEmpty();
   if (!apresPaiement) return;
@@ -1246,6 +1273,7 @@ function loginSheet() {
 async function logout() {
   try { await fetch('/compte/deconnexion', { redirect: 'manual', credentials: 'same-origin', cache: 'no-store' }); } catch {}
   localStorage.removeItem('compte');
+  localStorage.removeItem(MISE_DE_COTE);
   OFFRE.set(SANS_OFFRE);
   state.cartes = []; save(); renderStack(); drawEmpty();
   toast('Déconnecté');
@@ -1354,6 +1382,7 @@ async function start() {
     siteParams();
     // Retour dans l'app : on relit les achats (au plus toutes les 30 s)
     document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastSync > 30000) syncDroits(); });
+    setInterval(() => { if (!document.hidden) syncDroits(); }, 3600000); // app laissée ouverte : revérifie toutes les heures
   }
   loadCatalog();
   installHint();
