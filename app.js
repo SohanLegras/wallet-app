@@ -208,7 +208,7 @@ function layout() {
   }
   // Mode détail : la carte choisie en haut, les autres rangées en bas de l'écran.
   const base = stackEl.getBoundingClientRect().top;
-  const topY = ST + 60;
+  const topY = ST + 72; // 24 pt d'air sous les boutons, comme dans l'app Cartes
   const botY = innerHeight - SB - 58;
   let j = 0;
   list.forEach(c => {
@@ -280,13 +280,36 @@ function initFaceAnim() {
   if (!window.lottie) return;
   faceLottie = lottie.loadAnimation({ container: $('#faceLottie'), renderer: 'svg', loop: false, autoplay: false, path: 'lib/faceid.json' });
 }
+/* L'animation contient la Dynamic Island : une pilule noire (au repos) qui devient un carré
+   de 289 unités (images 14 à 28) puis redevient pilule (images 120 à 152), à 60 images/s.
+   iPhone avec Dynamic Island : on la pose exactement sur l'île, comme le vrai Face ID.
+   Autres iPhone : au centre de l'écran, comme avant la Dynamic Island. */
+const FACE_SPEED = 1.2;
+const FACE_K = 140 / 289; // carré de 140 pt
+function placeFace() {
+  const el = $('#faceLottie');
+  const island = ST >= 51 || /[?&]ile\b/.test(location.search);
+  el.style.width = 440 * FACE_K + 'px';
+  el.style.height = 370 * FACE_K + 'px';
+  el.style.left = (innerWidth / 2 - 219.5 * FACE_K) + 'px';
+  el.style.top = (island ? Math.max(ST - 48, 11) - 39.5 * FACE_K : innerHeight / 2 - 184.5 * FACE_K) + 'px';
+  return island;
+}
 function faceAnim(done) {
   clearHud();
+  if (!faceLottie?.isLoaded) { hudTimers = [setTimeout(done, 300)]; return; }
   const hud = $('#faceHud');
+  const island = placeFace();
+  const [a, b] = island ? [0, 167] : [18, 124];
+  const ms = f => (f - a) / 60 / FACE_SPEED * 1000;
+  hud.classList.toggle('island', island);
   hud.classList.add('on');
-  const total = faceLottie?.isLoaded ? faceLottie.getDuration(false) * 1000 : 1200;
-  faceLottie?.goToAndPlay(0, true);
-  hudTimers = [setTimeout(() => { hud.classList.remove('on'); done(); }, total - 80)];
+  faceLottie.setSpeed(FACE_SPEED);
+  faceLottie.playSegments([a, b], true);
+  hudTimers = [
+    setTimeout(done, ms(island ? 122 : 110)),
+    setTimeout(() => { hud.classList.remove('on'); faceLottie.stop(); }, ms(b) + (island ? 30 : -120)),
+  ];
 }
 function clearHud() {
   hudTimers.forEach(clearTimeout);
@@ -799,10 +822,8 @@ function editSolde(c) {
 /* Historique : liste modifiable */
 const sortTx = tx => [...(tx || [])].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.heure || '').localeCompare(a.heure || ''));
 function txRow(t, onclick) {
-  const ic = (t.icone || '').trim() || (t.nom || '?').trim()[0]?.toUpperCase() || '?';
   const quand = relDate(t.date) + (t.heure ? ', ' + t.heure : '');
   return h('button', { class: 'row tx', onclick },
-    h('div', { class: 'tx-ic', style: { background: grad(t.couleur || hue(t.nom || '?')) } }, ic),
     h('div', { class: 'grow' }, h('div', { class: 't1' }, t.nom || 'Transaction'),
       t.detail ? h('div', { class: 't2' }, t.detail) : null,
       h('div', { class: 't2' }, t.attente ? 'En attente · ' + quand : quand)),
@@ -829,15 +850,8 @@ function historySheet(c) {
 /* ---------- Transactions ---------- */
 function editTx(card, existing, after) {
   const t = existing ? { ...existing } : { id: uid(), nom: '', montant: null, date: isoDay(0), detail: '' };
-  const icone = h('input', { value: t.icone || '', placeholder: 'Lettre ou emoji' });
   const heure = h('input', { type: 'time', value: t.heure || '' });
   let attente = !!t.attente;
-  let couleur = t.couleur || '';
-  const swatches = h('div', { class: 'swatches' }, ['', ...COLORS.slice(1)].map(col => h('button', {
-    type: 'button', class: couleur === col ? 'on' : '', 'aria-label': col || 'Automatique',
-    style: { background: col ? grad(col) : 'conic-gradient(#ff453a,#ff9f0a,#ffd60a,#30d158,#64d2ff,#5e5ce6,#bf5af2,#ff453a)' },
-    onclick: e => { couleur = col; swatches.querySelectorAll('button').forEach(b => b.classList.remove('on')); e.currentTarget.classList.add('on'); },
-  })));
   let sens = (t.montant ?? 0) < 0 ? 'in' : 'out';
   const montant = h('input', { value: t.montant != null ? Math.abs(t.montant).toFixed(2).replace('.', ',') : '', placeholder: '0,00 €', inputMode: 'decimal' });
   const nom = h('input', { value: t.nom, placeholder: 'Commerçant' });
@@ -848,8 +862,6 @@ function editTx(card, existing, after) {
     h('div', { class: 'group' }, field('Nom', nom), field('Montant', montant), field('Description', detail), field('Date', date), field('Heure', heure)),
     h('div', { class: 'group' }, h('div', { class: 'field' }, h('label', null, 'Statut'),
       seg([['0', 'Terminée'], ['1', 'En attente']], attente ? '1' : '0', v => { attente = v === '1'; }))),
-    h('h4', null, 'Icône'),
-    h('div', { class: 'group' }, field('Symbole', icone), swatches),
     existing ? h('div', { class: 'group' }, h('button', { class: 'row red center', onclick: () => actionSheet('Supprimer cette transaction ?', [{
       label: 'Supprimer', cls: 'red', run: () => { card.tx = card.tx.filter(x => x.id !== t.id); save(); sh.close(); buildDetail(); after?.(); },
     }]) }, 'Supprimer la transaction')) : null);
@@ -859,7 +871,8 @@ function editTx(card, existing, after) {
       const m = parseNum(montant.value);
       if (m == null) { montant.focus(); return; }
       Object.assign(t, { nom: nom.value.trim() || 'Transaction', montant: sens === 'in' ? -Math.abs(m) : Math.abs(m), detail: detail.value.trim(),
-        date: date.value || isoDay(0), heure: heure.value, attente, couleur, icone: [...icone.value.trim()].slice(0, 2).join('') });
+        date: date.value || isoDay(0), heure: heure.value, attente });
+      delete t.icone; delete t.couleur;
       card.tx ||= [];
       const i = card.tx.findIndex(x => x.id === t.id);
       if (i >= 0) card.tx[i] = t; else card.tx.push(t);
@@ -908,7 +921,7 @@ function deleteCard(id) {
 const PRIX = { carte: '4,99 €', tout: '9,99 €' };
 const OFFRE = {
   get() { try { return JSON.parse(localStorage.getItem('offre')) || { type: 'complete' }; } catch { return { type: 'complete' }; } },
-  set(o) { localStorage.setItem('offre', JSON.stringify(o)); drawUpgrade(); catRedraw?.(); },
+  set(o) { localStorage.setItem('offre', JSON.stringify(o)); catRedraw?.(); },
   get complete() { return this.get().type === 'complete'; },
   owns(id) { const o = this.get(); return o.type === 'complete' || (o.cartes || []).includes(id); },
 };
@@ -931,10 +944,6 @@ function offreFromUrl() {
   }
   save();
   history.replaceState(null, '', location.pathname);
-}
-function drawUpgrade() {
-  const b = $('#upgrade');
-  b.hidden = OFFRE.complete;
 }
 function unlock(id) {
   const o = OFFRE.get();
@@ -1081,8 +1090,6 @@ async function start() {
   }
   applyCatalog({ cartes: CATALOGUE, collections: COLLECTIONS });
   offreFromUrl();
-  $('#upgrade').onclick = () => upgradeSheet();
-  drawUpgrade();
   renderStack();
   loadCatalog();
   installHint();

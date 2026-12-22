@@ -186,7 +186,6 @@ body.detail #detail { opacity: 1; pointer-events: auto; transform: none; transit
   width: 100%; text-align: left;
 }
 .row + .row::before { content: ''; position: absolute; top: 0; left: 16px; right: 0; height: .5px; background: var(--sep); }
-.row.tx + .row.tx::before { left: 68px; }
 button.row:active, .row.tap:active { background: rgba(255, 255, 255, .08); }
 .row .grow { flex: 1; min-width: 0; }
 .row .t1 { font-size: 17px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -198,7 +197,6 @@ button.row:active, .row.tap:active { background: rgba(255, 255, 255, .08); }
 .row.blue { color: var(--blue); }
 .row.red { color: var(--red); }
 .row.center { justify-content: center; }
-.tx-ic { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; font-weight: 700; font-size: 18px; color: #fff; flex: none; }
 
 .balance { padding: 16px; }
 .balance small { display: block; color: var(--l2); font-size: 15px; margin-bottom: 2px; }
@@ -327,12 +325,12 @@ body.detail #hint { opacity: 0; pointer-events: none; }
 body.detail.locked #detail { opacity: 0; pointer-events: none; transform: translateY(16px); transition: opacity .15s; }
 #faceHud {
   position: fixed; inset: 0; z-index: 250;
-  display: grid; place-items: center;
   pointer-events: none;
-  opacity: 0; transition: opacity .2s;
+  opacity: 0; transition: opacity .18s;
 }
-#faceHud.on { opacity: 1; transition: opacity .15s; }
-#faceLottie { width: min(68vw, 280px); aspect-ratio: 440 / 370; }
+#faceHud.on { opacity: 1; transition: opacity .12s; }
+#faceHud.island, #faceHud.island.on { transition: none; } /* la pilule noire se confond avec l'île */
+#faceLottie { position: absolute; }
 
 .toast {
   position: fixed; left: 50%; top: calc(var(--st) + 12px); z-index: 300;
@@ -378,22 +376,7 @@ button.balance:active { background: #2a2a2c; }
 .pick-card { position: relative; width: 62px; aspect-ratio: 1.586; border-radius: 6px; overflow: hidden; flex: none; background: #2c2c2e; }
 .pick-card .face { font-size: 0; }
 
-/* ---------- Upgrade (bouton doré animé) ---------- */
-#upgrade {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-  width: var(--cw); height: 56px; margin: 0 auto 16px;
-  border-radius: 18px; color: #2b1d00;
-  background: linear-gradient(110deg, #a8741f 0%, #e9c565 22%, #fff1bd 38%, #e9c565 52%, #b8862b 72%, #f3d684 100%);
-  background-size: 260% 100%;
-  box-shadow: 0 0 0 .5px rgba(255, 236, 170, .6) inset, 0 6px 22px rgba(233, 190, 90, .28);
-  animation: shimmer 3.2s linear infinite, glow 2.6s ease-in-out infinite;
-  transition: transform .15s, opacity .3s;
-}
-#upgrade:active { transform: scale(.97); }
-body.detail #upgrade { opacity: 0; pointer-events: none; }
-.ug-t { font-size: 17px; font-weight: 800; letter-spacing: .2px; }
-.ug-star { display: inline-block; animation: twinkle 1.6s ease-in-out infinite; }
-.ug-s { font-size: 12.5px; font-weight: 600; opacity: .78; }
+/* ---------- Upgrade (dorure animée) ---------- */
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -160% 0; } }
 @keyframes glow { 0%, 100% { box-shadow: 0 0 0 .5px rgba(255, 236, 170, .6) inset, 0 6px 22px rgba(233, 190, 90, .22); } 50% { box-shadow: 0 0 0 .5px rgba(255, 236, 170, .6) inset, 0 6px 30px rgba(233, 190, 90, .45); } }
 @keyframes twinkle { 0%, 100% { transform: scale(1) rotate(0); } 50% { transform: scale(1.25) rotate(20deg); } }
@@ -439,3 +422,6 @@ body.detail #upgrade { opacity: 0; pointer-events: none; }
 }
 .search-in::placeholder { color: #8e8e93; }
 .search-in::-webkit-search-cancel-button { -webkit-appearance: none; }
+
+/* Pendant Face ID, les boutons de la carte attendent la fin de l animation */
+body.detail.locked #dtop { opacity: 0; pointer-events: none; transition: opacity .1s; }
