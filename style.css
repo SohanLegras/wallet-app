@@ -288,28 +288,37 @@ body.detail #hint { opacity: 0; pointer-events: none; }
 
 [hidden] { display: none !important; }
 
-/* ---------- Face ID ---------- */
-#lock {
-  position: fixed; left: 0; right: 0; z-index: 41;
-  display: flex; flex-direction: column; align-items: center; gap: 14px;
-  padding-top: 34px;
-  opacity: 0; pointer-events: none; transition: opacity .2s;
-}
-body.detail.locked #lock { opacity: 1; pointer-events: auto; transition: opacity .3s .12s; }
+/* ---------- Face ID (animation au centre de l'écran) ---------- */
 body.detail.locked #detail { opacity: 0; pointer-events: none; transform: translateY(16px); transition: opacity .15s; }
-.lock-ic { width: 66px; height: 66px; color: #fff; }
-.lock-ic svg { width: 66px; height: 66px; }
-.lock-txt { font-size: 17px; font-weight: 600; }
-#lock[data-state=scan] .lock-ic { animation: scan 1.3s ease-in-out infinite; }
-@keyframes scan { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(.88); opacity: .55; } }
-#lock[data-state=ok] .lock-ic { animation: pop .45s var(--spring); }
-#lock[data-state=ok] .ring { stroke-dasharray: 164; stroke-dashoffset: 164; animation: draw .45s ease-out forwards; }
-#lock[data-state=ok] .ck { stroke-dasharray: 40; stroke-dashoffset: 40; animation: draw .3s .3s ease-out forwards; }
+#faceHud {
+  position: fixed; inset: 0; z-index: 250;
+  display: grid; place-items: center;
+  pointer-events: none;
+}
+#faceHud .hud {
+  width: 164px; height: 164px; border-radius: 34px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  background: rgba(58, 58, 62, .55);
+  -webkit-backdrop-filter: blur(28px) saturate(1.6); backdrop-filter: blur(28px) saturate(1.6);
+  color: #fff;
+  opacity: 0; transform: scale(.82);
+  transition: opacity .25s, transform .35s var(--spring);
+}
+#faceHud.on .hud { opacity: 1; transform: none; transition: opacity .25s .2s, transform .45s .2s var(--spring); }
+#hudSvg { width: 70px; height: 70px; overflow: visible; }
+.hud-txt { font-size: 16px; font-weight: 600; letter-spacing: .2px; }
+#hudSvg g { transform-origin: 32px 32px; transition: opacity .25s, transform .35s var(--ease); }
+#faceHud .g-spin, #faceHud .g-ok { opacity: 0; }
+#faceHud[data-state=face] .g-face { animation: breathe 1s ease-in-out infinite; }
+@keyframes breathe { 50% { transform: scale(.92); } }
+#faceHud[data-state=spin] .g-face { opacity: 0; transform: scale(1.25); }
+#faceHud[data-state=spin] .g-spin { opacity: 1; animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+#faceHud[data-state=ok] .g-face { opacity: 0; }
+#faceHud[data-state=ok] .g-ok { opacity: 1; }
+#faceHud[data-state=ok] .ring { stroke-dasharray: 164; stroke-dashoffset: 164; animation: draw .4s ease-out forwards; }
+#faceHud[data-state=ok] .ck { stroke-dasharray: 40; stroke-dashoffset: 40; animation: draw .3s .25s ease-out forwards; }
 @keyframes draw { to { stroke-dashoffset: 0; } }
-@keyframes pop { from { transform: scale(.7); } }
-#lock[data-state=fail] .lock-ic { color: var(--red); animation: shake .45s; }
-#lock[data-state=fail] .lock-txt { color: var(--red); }
-@keyframes shake { 20%, 60% { transform: translateX(-9px); } 40%, 80% { transform: translateX(9px); } }
 
 .toast {
   position: fixed; left: 50%; top: calc(var(--st) + 12px); z-index: 300;

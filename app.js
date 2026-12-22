@@ -24,6 +24,7 @@ const ICON = {
   face: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 20v-8a6 6 0 0 1 6-6h8M44 6h8a6 6 0 0 1 6 6v8M58 44v8a6 6 0 0 1-6 6h-8M20 58h-8a6 6 0 0 1-6-6v-8"/><path d="M22 24v5M42 24v5M32 24v12a2 2 0 0 1-2 2h-1.5M23 44.5c5 4 13 4 18 0"/></svg>',
   plusSm: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   checkSm: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  hud: '<g class="g-face" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 20v-8a6 6 0 0 1 6-6h8M44 6h8a6 6 0 0 1 6 6v8M58 44v8a6 6 0 0 1-6 6h-8M20 58h-8a6 6 0 0 1-6-6v-8"/><path d="M22 24v5M42 24v5M32 24v12a2 2 0 0 1-2 2h-1.5M23 44.5c5 4 13 4 18 0"/></g><g class="g-spin"><circle cx="32" cy="32" r="25" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-dasharray="0.1 6.5"/></g><g class="g-ok" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="32" r="26" class="ring"/><path d="M20 33l8 8 16-17" class="ck"/></g>',
   check: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="32" r="26" class="ring"/><path d="M20 33l8 8 16-17" class="ck"/></svg>',
   share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M8 11H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2"/></svg>',
 };
@@ -114,8 +115,6 @@ function seed() {
     { id: uid(), type: 'bancaire', ...fromCat(1), sous: 'Crédit', last4: '0937', solde: '1240.50', exemple: true,
       tx: [tx('Cinéma', 11.5, 1, 'Loisirs'), tx('Librairie', 18, 3, 'Livres')] },
     { id: uid(), type: 'bancaire', ...fromCat(2), sous: 'Débit', last4: '5512', exemple: true, tx: [] },
-    { id: uid(), type: 'fidelite', nom: 'Café du coin', couleur: '#30d158', code: 'CAFE20260417', points: '7', exemple: true },
-    { id: uid(), type: 'pass', nom: 'Concert', couleur: '#bf5af2', date: isoDay(24), lieu: 'Paris', code: 'TICKET-8841', exemple: true },
   ];
 }
 
@@ -228,7 +227,6 @@ function layout() {
   const d = $('#detail');
   d.style.top = (topY + CH + 20) + 'px';
   d.style.bottom = (j ? innerHeight - botY + 12 : 0) + 'px';
-  $('#lock').style.top = d.style.top;
 }
 
 function openCard(id) {
@@ -240,6 +238,7 @@ function openCard(id) {
   layout();
 }
 function closeCard() {
+  clearHud();
   locked = false;
   document.body.classList.remove('locked');
   mode = 'stack';
@@ -259,60 +258,35 @@ function switchCard(dir) {
   layout();
 }
 
-/* ---------- Face ID (via une clé d'accès / passkey) ----------
-   Le navigateur demande Face ID à l'iPhone. Aucune donnée de visage
-   n'est lue par l'app : iOS répond seulement « vérifié » ou « refusé ». */
-const FACE = {
-  dispo: null, // null = pas encore su, false = pas de Face ID sur cet appareil
-  get id() { return localStorage.getItem('faceid-cred'); },
-  get off() { return localStorage.getItem('faceid-off') === '1'; },
-  get actif() { return !this.off && !!window.PublicKeyCredential && this.dispo !== false; },
-};
-const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
-const unb64 = str => Uint8Array.from(atob(str), ch => ch.charCodeAt(0));
+/* ---------- Face ID (animation) ----------
+   Animation façon iPhone à l'ouverture d'une carte. Réglage dans ••• de l'accueil. */
+const FACE = { get off() { return localStorage.getItem('faceid-off') === '1'; } };
 let locked = false;
+let hudTimers = [];
 
-function faceSetup() {
-  return navigator.credentials.create({ publicKey: {
-    challenge: crypto.getRandomValues(new Uint8Array(32)),
-    rp: { name: 'Wallet' },
-    user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'Wallet', displayName: 'Wallet' },
-    pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
-    authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
-    timeout: 60000,
-  } }).then(cred => localStorage.setItem('faceid-cred', b64(cred.rawId)));
-}
-function faceCheck() {
-  return navigator.credentials.get({ publicKey: {
-    challenge: crypto.getRandomValues(new Uint8Array(32)),
-    allowCredentials: [{ type: 'public-key', id: unb64(FACE.id), transports: ['internal', 'hybrid'] }],
-    userVerification: 'required',
-    timeout: 60000,
-  } });
-}
 function tapCard(id) {
-  if (!FACE.actif) return openCard(id);
-  // Appelé tout de suite : iOS n'accepte Face ID que pendant le toucher.
-  // La toute première fois, on crée la clé d'accès (Face ID aussi), ensuite on la vérifie.
-  const check = FACE.id ? faceCheck() : faceSetup();
+  if (FACE.off) return openCard(id);
   locked = true;
   document.body.classList.add('locked');
-  setLock('scan');
   openCard(id);
-  waitFace(check);
+  faceAnim(() => { locked = false; document.body.classList.remove('locked'); });
 }
-function waitFace(check) {
-  check.then(() => {
-    if (!locked) return;
-    setLock('ok');
-    setTimeout(() => { if (!locked) return; locked = false; document.body.classList.remove('locked'); }, 750);
-  }).catch(() => { if (locked) setLock('fail'); });
+function faceAnim(done) {
+  clearHud();
+  const hud = $('#faceHud');
+  hud.dataset.state = 'face';
+  void hud.offsetWidth;
+  hud.classList.add('on');
+  hudTimers = [
+    setTimeout(() => { hud.dataset.state = 'spin'; }, 700),
+    setTimeout(() => { hud.dataset.state = 'ok'; }, 1600),
+    setTimeout(() => { hud.classList.remove('on'); done(); }, 2300),
+  ];
 }
-function setLock(st) {
-  $('#lock').dataset.state = st;
-  $('#lockIc').innerHTML = st === 'ok' ? ICON.check : ICON.face;
-  $('#lockTxt').textContent = st === 'ok' ? 'Déverrouillé' : st === 'fail' ? 'Face ID non reconnu' : 'Face ID';
-  $('#lockRetry').hidden = st !== 'fail';
+function clearHud() {
+  hudTimers.forEach(clearTimeout);
+  hudTimers = [];
+  $('#faceHud').classList.remove('on');
 }
 function toast(msg) {
   const t = h('div', { class: 'toast' }, msg);
@@ -436,19 +410,14 @@ function buildDetail() {
 
   if (c.type === 'bancaire') {
     const solde = parseNum(c.solde);
-    box.append(h('button', { class: 'group balance', onclick: () => editSolde(c) },
-      h('small', null, 'Solde'), h('b', null, solde != null ? euro.format(solde) : '— €'),
-      solde == null ? h('span', { class: 'bal-hint' }, 'Touche pour indiquer le solde') : null));
-    box.append(h('div', { class: 'sec-h' }, h('h3', null, 'Dernières transactions'), h('button', { onclick: () => editTx(c) }, 'Ajouter')));
-    const list = [...(c.tx || [])].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-    if (!list.length) box.append(h('div', { class: 'group nothing' }, 'Aucune transaction pour le moment.'));
-    else box.append(h('div', { class: 'group' }, list.map(t => h('button', { class: 'row tx', onclick: () => editTx(c, t) },
-      h('div', { class: 'tx-ic', style: { background: grad(hue(t.nom || '?')) } }, (t.nom || '?').trim()[0]?.toUpperCase() || '?'),
-      h('div', { class: 'grow' }, h('div', { class: 't1' }, t.nom || 'Transaction'),
-        t.detail ? h('div', { class: 't2' }, t.detail) : null,
-        h('div', { class: 't2' }, relDate(t.date))),
-      h('div', { class: 'amt' + (t.montant < 0 ? ' plus' : '') }, (t.montant < 0 ? '+' : '') + euro.format(Math.abs(t.montant || 0))),
-      h('div', { class: 'chev' }, '›')))));
+    if (!c.soldeCache) box.append(h('button', { class: 'group balance', onclick: () => editSolde(c) },
+      h('small', null, c.soldeTitre || 'Solde'),
+      solde != null ? h('b', null, euro.format(solde)) : h('span', { class: 'bal-hint' }, 'Créer un solde')));
+    box.append(h('div', { class: 'sec-h' }, h('h3', null, c.histTitre || 'Dernières transactions'),
+      h('button', { onclick: () => historySheet(c) }, 'Modifier')));
+    const list = sortTx(c.tx);
+    if (!list.length) box.append(h('div', { class: 'group' }, h('button', { class: 'row blue center', onclick: () => editTx(c) }, 'Créer un historique')));
+    else box.append(h('div', { class: 'group' }, list.map(t => txRow(t, () => editTx(c, t)))));
   } else {
     if (c.code) box.append(h('div', { class: 'barcode' }, h('div', { html: barcodeSVG(c.code) }), h('div', { class: 'code' }, c.code),
       h('div', { class: 'tip' }, "Monte la luminosité de l'écran pour le scanner.")));
@@ -586,6 +555,7 @@ async function loadCatalog() {
 // Anciennes versions de l'app : cartes ajoutées avec des copies d'images → on les relie au site.
 const sameName = (a, b) => (a || '').replace(/®/g, '').trim() === (b || '').replace(/®/g, '').trim();
 function migrate() {
+  state.cartes = state.cartes.filter(c => !(c.exemple && (c.type === 'fidelite' || c.type === 'pass')));
   const oldExamples = state.cartes.filter(c => c.exemple && c.type === 'bancaire' && c.image?.startsWith('cartes/'));
   oldExamples.forEach((c, i) => { if (CATALOGUE[i]) Object.assign(c, fromCat(i)); });
   for (const c of state.cartes) {
@@ -786,43 +756,94 @@ function pickPhoto(cb) {
 }
 
 function editSolde(c) {
-  const input = h('input', { value: c.solde != null && c.solde !== '' ? String(c.solde).replace('.', ',') : '', placeholder: '0,00 €', inputMode: 'decimal' });
+  const input = h('input', { value: parseNum(c.solde) != null ? parseNum(c.solde).toFixed(2).replace('.', ',') : '', placeholder: '0,00 €', inputMode: 'decimal' });
+  const titre = h('input', { value: c.soldeTitre || '', placeholder: 'Solde' });
+  let cache = !!c.soldeCache;
   const sh = sheet({
     title: 'Solde', right: 'OK',
-    body: h('div', null, h('div', { class: 'group' }, field('Solde', input))),
+    body: h('div', null,
+      h('div', { class: 'group' }, field('Montant', input), field('Titre affiché', titre)),
+      h('p', { class: 'note' }, 'Par exemple « Solde », « Disponible » ou « Solde de la carte ».'),
+      h('h4', null, 'Affichage'),
+      seg([['0', 'Afficher le solde'], ['1', 'Masquer le solde']], cache ? '1' : '0', v => { cache = v === '1'; })),
     onRight: () => {
       const v = input.value.trim();
       c.solde = v === '' ? '' : String(parseNum(v) ?? c.solde ?? '');
+      c.soldeTitre = titre.value.trim();
+      c.soldeCache = cache;
       save(); sh.close(); buildDetail();
     },
   });
-  setTimeout(() => input.focus(), 450);
+}
+
+/* Historique : liste modifiable */
+const sortTx = tx => [...(tx || [])].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.heure || '').localeCompare(a.heure || ''));
+function txRow(t, onclick) {
+  const ic = (t.icone || '').trim() || (t.nom || '?').trim()[0]?.toUpperCase() || '?';
+  const quand = relDate(t.date) + (t.heure ? ', ' + t.heure : '');
+  return h('button', { class: 'row tx', onclick },
+    h('div', { class: 'tx-ic', style: { background: grad(t.couleur || hue(t.nom || '?')) } }, ic),
+    h('div', { class: 'grow' }, h('div', { class: 't1' }, t.nom || 'Transaction'),
+      t.detail ? h('div', { class: 't2' }, t.detail) : null,
+      h('div', { class: 't2' }, t.attente ? 'En attente · ' + quand : quand)),
+    h('div', { class: 'amt' + (t.montant < 0 ? ' plus' : '') }, (t.montant < 0 ? '+' : '') + euro.format(Math.abs(t.montant || 0))),
+    h('div', { class: 'chev' }, '›'));
+}
+function historySheet(c) {
+  const sh = sheet({ title: 'Historique', left: 'Fermer' });
+  const titre = h('input', { value: c.histTitre || '', placeholder: 'Dernières transactions',
+    oninput: e => { c.histTitre = e.target.value.trim(); save(); buildDetail(); } });
+  const draw = () => {
+    const list = sortTx(c.tx);
+    sh.set(null, h('div', null,
+      h('div', { class: 'group' }, field('Titre', titre)),
+      h('div', { class: 'group' }, h('button', { class: 'row blue', onclick: () => editTx(c, null, draw) }, '+ Ajouter une transaction')),
+      list.length ? h('div', { class: 'group' }, list.map(t => txRow(t, () => editTx(c, t, draw)))) : h('p', { class: 'note', style: { margin: '0 16px 24px' } }, 'Ton historique est vide.'),
+      list.length ? h('div', { class: 'group' }, h('button', { class: 'row red center', onclick: () => actionSheet('Effacer tout l’historique de cette carte ?', [{
+        label: 'Effacer l’historique', cls: 'red', run: () => { c.tx = []; save(); buildDetail(); draw(); },
+      }]) }, 'Effacer l’historique')) : null));
+  };
+  draw();
 }
 
 /* ---------- Transactions ---------- */
-function editTx(card, existing) {
+function editTx(card, existing, after) {
   const t = existing ? { ...existing } : { id: uid(), nom: '', montant: null, date: isoDay(0), detail: '' };
+  const icone = h('input', { value: t.icone || '', placeholder: 'Lettre ou emoji' });
+  const heure = h('input', { type: 'time', value: t.heure || '' });
+  let attente = !!t.attente;
+  let couleur = t.couleur || '';
+  const swatches = h('div', { class: 'swatches' }, ['', ...COLORS.slice(1)].map(col => h('button', {
+    type: 'button', class: couleur === col ? 'on' : '', 'aria-label': col || 'Automatique',
+    style: { background: col ? grad(col) : 'conic-gradient(#ff453a,#ff9f0a,#ffd60a,#30d158,#64d2ff,#5e5ce6,#bf5af2,#ff453a)' },
+    onclick: e => { couleur = col; swatches.querySelectorAll('button').forEach(b => b.classList.remove('on')); e.currentTarget.classList.add('on'); },
+  })));
   let sens = (t.montant ?? 0) < 0 ? 'in' : 'out';
-  const montant = h('input', { value: t.montant != null ? String(Math.abs(t.montant)).replace('.', ',') : '', placeholder: '0,00 €', inputMode: 'decimal' });
+  const montant = h('input', { value: t.montant != null ? Math.abs(t.montant).toFixed(2).replace('.', ',') : '', placeholder: '0,00 €', inputMode: 'decimal' });
   const nom = h('input', { value: t.nom, placeholder: 'Commerçant' });
   const detail = h('input', { value: t.detail || '', placeholder: 'Facultatif' });
   const date = h('input', { type: 'date', value: t.date || isoDay(0) });
   const body = h('div', null,
     seg([['out', 'Dépense'], ['in', 'Remboursement']], sens, v => { sens = v; }),
-    h('div', { class: 'group' }, field('Nom', nom), field('Montant', montant), field('Description', detail), field('Date', date)),
+    h('div', { class: 'group' }, field('Nom', nom), field('Montant', montant), field('Description', detail), field('Date', date), field('Heure', heure)),
+    h('div', { class: 'group' }, h('div', { class: 'field' }, h('label', null, 'Statut'),
+      seg([['0', 'Terminée'], ['1', 'En attente']], attente ? '1' : '0', v => { attente = v === '1'; }))),
+    h('h4', null, 'Icône'),
+    h('div', { class: 'group' }, field('Symbole', icone), swatches),
     existing ? h('div', { class: 'group' }, h('button', { class: 'row red center', onclick: () => actionSheet('Supprimer cette transaction ?', [{
-      label: 'Supprimer', cls: 'red', run: () => { card.tx = card.tx.filter(x => x.id !== t.id); save(); sh.close(); buildDetail(); },
+      label: 'Supprimer', cls: 'red', run: () => { card.tx = card.tx.filter(x => x.id !== t.id); save(); sh.close(); buildDetail(); after?.(); },
     }]) }, 'Supprimer la transaction')) : null);
   const sh = sheet({
     title: existing ? 'Transaction' : 'Nouvelle transaction', right: existing ? 'OK' : 'Ajouter', body,
     onRight: () => {
       const m = parseNum(montant.value);
       if (m == null) { montant.focus(); return; }
-      Object.assign(t, { nom: nom.value.trim() || 'Transaction', montant: sens === 'in' ? -Math.abs(m) : Math.abs(m), detail: detail.value.trim(), date: date.value || isoDay(0) });
+      Object.assign(t, { nom: nom.value.trim() || 'Transaction', montant: sens === 'in' ? -Math.abs(m) : Math.abs(m), detail: detail.value.trim(),
+        date: date.value || isoDay(0), heure: heure.value, attente, couleur, icone: [...icone.value.trim()].slice(0, 2).join('') });
       card.tx ||= [];
       const i = card.tx.findIndex(x => x.id === t.id);
       if (i >= 0) card.tx[i] = t; else card.tx.push(t);
-      save(); sh.close(); buildDetail();
+      save(); sh.close(); buildDetail(); after?.();
     },
   });
   if (!existing) setTimeout(() => nom.focus(), 450);
@@ -840,13 +861,14 @@ function cardMenu() {
       info('Nom', c.nom), info('Type', c.type === 'bancaire' ? `${TYPES.bancaire} · ${c.sous || ''}` : TYPES[c.type]),
       info('Numéro', c.last4 && '•••• ' + c.last4), info('Code', c.code), info('Lieu', c.lieu), info('Date', c.date && longDate(c.date))),
     h('div', { class: 'group' },
-      h('button', { class: 'row blue', onclick: () => cardForm(c.type, c, sh) }, 'Modifier la carte'),
-      c.type === 'bancaire' ? h('button', { class: 'row blue', onclick: () => { sh.close(); setTimeout(() => editTx(c), 300); } }, 'Ajouter une transaction') : null,
+      c.type === 'bancaire' ? h('button', { class: 'row blue', onclick: () => { sh.close(); setTimeout(() => editSolde(c), 300); } }, 'Modifier le solde') : null,
+      c.type === 'bancaire' ? h('button', { class: 'row blue', onclick: () => { sh.close(); setTimeout(() => historySheet(c), 300); } }, 'Modifier l’historique') : null,
+      h('button', { class: 'row blue', onclick: () => cardForm(c.type, c, sh) }, 'Modifier la carte (nom, chiffres, design)'),
       h('button', { class: 'row blue', onclick: () => { moveFirst(c.id); sh.close(); } }, 'Placer en premier')),
     h('div', { class: 'group' },
-      h('button', { class: 'row red', onclick: () => actionSheet(`« ${c.nom} » sera supprimée de cet appareil.`, [{
-        label: 'Supprimer la carte', cls: 'red', run: () => { sh.close(); deleteCard(c.id); },
-      }]) }, 'Supprimer la carte'))));
+      h('button', { class: 'row red', onclick: () => actionSheet(`« ${c.nom} » sera retirée de Wallet.`, [{
+        label: 'Retirer la carte', cls: 'red', run: () => { sh.close(); deleteCard(c.id); },
+      }]) }, 'Retirer de Wallet'))));
 }
 function moveFirst(id) {
   const c = byId(id);
@@ -863,37 +885,10 @@ function deleteCard(id) {
 
 /* ---------- Menu « ••• » de l'accueil ---------- */
 function homeMenu() {
-  const actions = [];
-  if (window.PublicKeyCredential && FACE.dispo !== false) actions.push(FACE.off
-    ? { label: 'Activer Face ID', cls: 'bold', run: () => { localStorage.removeItem('faceid-off'); toast('Face ID activé : touche une carte'); } }
-    : { label: 'Désactiver Face ID', run: () => { localStorage.setItem('faceid-off', '1'); toast('Face ID désactivé'); } });
-  if (state.cartes.some(c => c.exemple)) actions.push({ label: 'Supprimer les cartes d’exemple', cls: 'red', run: () => { state.cartes = state.cartes.filter(c => !c.exemple); save(); renderStack(); } });
-  actions.push({ label: 'Exporter une sauvegarde', run: exportData });
-  actions.push({ label: 'Importer une sauvegarde', run: () => $('#fileImport').click() });
-  actionSheet('Astuce : appui long sur une carte pour la déplacer.', actions);
+  actionSheet('Animation Face ID à l’ouverture des cartes. Astuce : appui long sur une carte pour la déplacer.', [FACE.off
+    ? { label: 'Activer Face ID', cls: 'bold', run: () => { localStorage.removeItem('faceid-off'); toast('Face ID activé'); } }
+    : { label: 'Désactiver Face ID', cls: 'red', run: () => { localStorage.setItem('faceid-off', '1'); toast('Face ID désactivé'); } }]);
 }
-async function exportData() {
-  const json = JSON.stringify({ app: 'wallet', version: 1, date: new Date().toISOString(), ...state });
-  const file = new File([json], `wallet-sauvegarde-${isoDay(0)}.json`, { type: 'application/json' });
-  if (navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: 'Sauvegarde Wallet' }); return; } catch (e) { if (e.name === 'AbortError') return; }
-  }
-  const a = h('a', { href: URL.createObjectURL(file), download: file.name });
-  document.body.append(a); a.click(); a.remove();
-}
-$('#fileImport').addEventListener('change', async e => {
-  const file = e.target.files[0];
-  e.target.value = '';
-  if (!file) return;
-  try {
-    const data = JSON.parse(await file.text());
-    if (!Array.isArray(data.cartes)) throw new Error('format');
-    actionSheet(`${data.cartes.length} carte(s) dans cette sauvegarde.`, [
-      { label: 'Ajouter à mes cartes', cls: 'bold', run: () => { const have = new Set(state.cartes.map(c => c.id)); state.cartes.push(...data.cartes.filter(c => !have.has(c.id))); save(); renderStack(); } },
-      { label: 'Remplacer mes cartes', cls: 'red', run: () => { state.cartes = data.cartes; save(); closeCard(); renderStack(); } },
-    ]);
-  } catch { alert("Ce fichier n'est pas une sauvegarde Wallet."); }
-});
 
 /* ---------- Bandeau « ajouter à l'écran d'accueil » ---------- */
 function installHint() {
@@ -915,11 +910,10 @@ async function start() {
   $('#btnMenu').onclick = homeMenu;
   $('#btnDone').onclick = closeCard;
   $('#btnCardMenu').onclick = cardMenu;
-  $('#lockRetry').onclick = () => { setLock('scan'); waitFace(FACE.id ? faceCheck() : faceSetup()); };
-  window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable?.()
-    .then(ok => { FACE.dispo = ok; }).catch(() => {});
-  // Quand l'app passe en arrière-plan, la carte ouverte se referme (Face ID redemandé au retour).
-  document.addEventListener('visibilitychange', () => { if (document.hidden && FACE.actif && mode === 'detail' && !locked) closeCard(); });
+  $('#hudSvg').innerHTML = ICON.hud;
+  localStorage.removeItem('faceid-cred'); // ancienne version (clé d'accès)
+  // Quand l'app passe en arrière-plan, la carte ouverte se referme (Face ID rejoué au retour).
+  document.addEventListener('visibilitychange', () => { if (document.hidden && !FACE.off && mode === 'detail') closeCard(); });
 
   measure();
   try {
