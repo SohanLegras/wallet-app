@@ -138,7 +138,7 @@ function barcodeSVG(text) {
 /* ---------- Mesures ---------- */
 let CW = 358, CH = 226, PEEK = 60, ST = 0, SB = 0;
 function measure() {
-  CW = Math.min(innerWidth, 520) - 47; // 23,5 pt de marge de chaque côté, comme l'app Cartes
+  CW = Math.min(innerWidth, 520) - 46; // 23 pt de marge (nombre entier : texte et bords bien nets)
   CH = Math.round(CW / 1.586);
   PEEK = Math.round(CH * .27);
   const cs = getComputedStyle($('#probe'));
