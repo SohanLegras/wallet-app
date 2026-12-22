@@ -39,9 +39,7 @@
   <button class="pill" id="btnDone">Terminé</button>
 </div>
 <div id="detail"><div class="inner" id="detailInner"></div></div>
-<div id="faceHud" data-state="face">
-  <div class="hud"><svg id="hudSvg" viewBox="0 0 64 64"></svg><div class="hud-txt">Face ID</div></div>
-</div>
+<div id="faceHud"><div id="faceLottie"></div></div>
 
 <div id="hint" hidden>
   <div class="hint-ic"></div>
@@ -51,6 +49,7 @@
 
 <div id="probe" style="position:fixed;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)"></div>
 <input type="file" id="filePhoto" accept="image/*" hidden>
+<script src="lib/lottie_light.min.js"></script>
 <script src="catalogue.js"></script>
 <script src="app.js"></script>
 </body>

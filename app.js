@@ -196,6 +196,7 @@ function layout() {
   if (mode === 'stack') {
     list.forEach((c, i) => {
       const s = slots.get(c.id);
+      if (!s) return;
       s.style.transform = `translate3d(0,${i * PEEK}px,0)`;
       s.style.zIndex = i + 1;
       s.style.opacity = 1;
@@ -271,22 +272,25 @@ function tapCard(id) {
   openCard(id);
   faceAnim(() => { locked = false; document.body.classList.remove('locked'); });
 }
+// Animation « Apple Face ID » de Mau Ali (LottieFiles, Lottie Simple License), lue avec lottie-web (MIT).
+let faceLottie = null;
+function initFaceAnim() {
+  if (!window.lottie) return;
+  faceLottie = lottie.loadAnimation({ container: $('#faceLottie'), renderer: 'svg', loop: false, autoplay: false, path: 'lib/faceid.json' });
+}
 function faceAnim(done) {
   clearHud();
   const hud = $('#faceHud');
-  hud.dataset.state = 'face';
-  void hud.offsetWidth;
   hud.classList.add('on');
-  hudTimers = [
-    setTimeout(() => { hud.dataset.state = 'spin'; }, 700),
-    setTimeout(() => { hud.dataset.state = 'ok'; }, 1600),
-    setTimeout(() => { hud.classList.remove('on'); done(); }, 2300),
-  ];
+  const total = faceLottie?.isLoaded ? faceLottie.getDuration(false) * 1000 : 1200;
+  faceLottie?.goToAndPlay(0, true);
+  hudTimers = [setTimeout(() => { hud.classList.remove('on'); done(); }, total - 80)];
 }
 function clearHud() {
   hudTimers.forEach(clearTimeout);
   hudTimers = [];
   $('#faceHud').classList.remove('on');
+  faceLottie?.stop();
 }
 function toast(msg) {
   const t = h('div', { class: 'toast' }, msg);
@@ -885,9 +889,31 @@ function deleteCard(id) {
 
 /* ---------- Menu « ••• » de l'accueil ---------- */
 function homeMenu() {
-  actionSheet('Animation Face ID à l’ouverture des cartes. Astuce : appui long sur une carte pour la déplacer.', [FACE.off
-    ? { label: 'Activer Face ID', cls: 'bold', run: () => { localStorage.removeItem('faceid-off'); toast('Face ID activé'); } }
-    : { label: 'Désactiver Face ID', cls: 'red', run: () => { localStorage.setItem('faceid-off', '1'); toast('Face ID désactivé'); } }]);
+  actionSheet('Astuce : appui long sur une carte pour la déplacer.', [
+    { label: 'Personnaliser le solde', run: () => pickCard('Solde', editSolde) },
+    { label: 'Personnaliser l’historique', run: () => pickCard('Historique', historySheet) },
+    FACE.off
+      ? { label: 'Activer Face ID', cls: 'bold', run: () => { localStorage.removeItem('faceid-off'); toast('Face ID activé'); } }
+      : { label: 'Désactiver Face ID', cls: 'red', run: () => { localStorage.setItem('faceid-off', '1'); toast('Face ID désactivé'); } },
+  ]);
+}
+
+// Choisir une carte (depuis l'accueil) avant de modifier son solde ou son historique
+function pickCard(titre, cb) {
+  const cards = state.cartes.filter(c => c.type === 'bancaire');
+  if (!cards.length) return toast('Ajoute d’abord une carte avec le bouton +');
+  if (cards.length === 1) return cb(cards[0]);
+  const sh = sheet({ title: titre, left: 'Annuler' });
+  sh.set(null, h('div', null,
+    h('h4', null, 'Choisis la carte'),
+    h('div', { class: 'group' }, cards.map(c => {
+      const solde = parseNum(c.solde);
+      return h('button', { class: 'row tap', onclick: () => { sh.close(); setTimeout(() => cb(c), 320); } },
+        h('div', { class: 'pick-card' }, face(c)),
+        h('div', { class: 'grow' }, h('div', { class: 't1' }, c.nom),
+          h('div', { class: 't2' }, titre === 'Solde' ? (solde != null ? euro.format(solde) : 'Pas encore de solde') : `${(c.tx || []).length} transaction(s)`)),
+        h('div', { class: 'chev' }, '›'));
+    }))));
 }
 
 /* ---------- Bandeau « ajouter à l'écran d'accueil » ---------- */
@@ -910,7 +936,7 @@ async function start() {
   $('#btnMenu').onclick = homeMenu;
   $('#btnDone').onclick = closeCard;
   $('#btnCardMenu').onclick = cardMenu;
-  $('#hudSvg').innerHTML = ICON.hud;
+  initFaceAnim();
   localStorage.removeItem('faceid-cred'); // ancienne version (clé d'accès)
   // Quand l'app passe en arrière-plan, la carte ouverte se referme (Face ID rejoué au retour).
   document.addEventListener('visibilitychange', () => { if (document.hidden && !FACE.off && mode === 'detail') closeCard(); });
