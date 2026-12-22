@@ -1177,14 +1177,25 @@ function carteRendue(id, email) {
   mc.cartes = mc.cartes.filter(x => x !== c); ecrireCote(mc);
   return c;
 }
-const deviceId = () => localStorage.getItem('appareil') || (localStorage.setItem('appareil', uid() + uid()), localStorage.getItem('appareil'));
+// Même identifiant d'appareil que le site (bc_device) : un téléphone = une seule place, où qu'on se connecte
+const deviceId = () => {
+  const d = localStorage.getItem('bc_device') || localStorage.getItem('appareil') || uid() + uid();
+  localStorage.setItem('bc_device', d);
+  return d;
+};
 let lastSync = 0;
 async function syncDroits({ apresPaiement = false, essai = 0 } = {}) {
   if (!ON_SITE) return;
   lastSync = Date.now();
   let d;
-  try { d = await (await fetch('/compte/droits', { cache: 'no-store', credentials: 'same-origin' })).json(); } catch { return; } // hors ligne : on garde le dernier état
-  if (!d || d.erreur) return;
+  try {
+    const r = await fetch('/compte/droits', { cache: 'no-store', credentials: 'same-origin' });
+    if (!r.ok || !(r.headers.get('content-type') || '').includes('application/json')) return; // réseau bizarre (Wi-Fi d'hôtel…) : on ne touche à rien
+    d = await r.json();
+  } catch { return; } // hors ligne : on garde le dernier état
+  // Seule une vraie réponse du site compte : sinon, rien n'est retiré ni déconnecté
+  if (!d || typeof d !== 'object' || d.erreur || typeof d.connecte !== 'boolean') return;
+  if (d.connecte === true && (typeof d.email !== 'string' || !Array.isArray(d.cartes))) return;
   if (!d.connecte) {
     const ancien = localStorage.getItem('compte');
     if (ancien) { localStorage.removeItem('compte'); OFFRE.set(SANS_OFFRE); retirerNonPayees(ancien); }
