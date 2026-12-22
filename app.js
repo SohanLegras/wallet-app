@@ -922,10 +922,12 @@ const pick = a => a[Math.floor(Math.random() * a.length)];
 function prixLuxe(min, max, niveau, moment) {
   const f = niveau === 1 ? 0.75 : niveau === 3 ? 1.6 : 1;
   const v = Math.exp(rnd(Math.log(min), Math.log(max))) * f; // plus souvent vers le bas de la fourchette, comme dans la vraie vie
-  if (moment === 'r' || moment === 'n') return Math.round(v * 10) / 10; // addition : centimes ronds
-  if (v >= 10000) return Math.round(v / 100) * 100;                     // boutique : prix « catalogue »
-  if (v >= 1000) return Math.round(v / 10) * 10;
-  return Math.round(v) - 0.01 * (Math.random() < 0.3);
+  const cts = x => Math.round(x * 100) / 100;
+  if (moment === 'r' || moment === 'n') return cts(v);                   // addition : centimes au hasard (service, vins…)
+  const r = Math.random();
+  if (r < 0.3) return v >= 10000 ? Math.round(v / 100) * 100 : Math.round(v / 10) * 10; // prix « catalogue » rond
+  if (r < 0.5) return Math.round(v) - 0.01;                               // 1 289,99
+  return cts(v);                                                          // 1 287,43 (taxes, change, retouches)
 }
 // Ville d'un lieu (pour que chaque journée se passe dans UNE seule ville). Monaco avant Paris (« Hôtel de Paris, Monte-Carlo »).
 const VILLES = [['Monaco', /Monaco|Monte-Carlo/], ['Saint-Tropez', /Saint-Tropez|Ramatuelle|Pampelonne/], ['Cannes', /Cannes|Croisette/],
@@ -968,8 +970,11 @@ function genererLuxe(niveau, nombre) {
   while (i >= 0) {
     const duree = ville === 'Paris' ? Math.round(rnd(3, 7)) : Math.round(rnd(2, 5));
     for (let k = 0; k < duree && i >= 0; k++, i--) jours[i] = { ville, arrivee: k === 0 ? arrivee : null, dernier: false, tx: [] };
-    if (jours[i + 1]) jours[i + 1].dernier = true;
-    const suivante = ville !== 'Paris' && Math.random() < 0.55 ? 'Paris' : pick(villes.filter(v => v !== ville).concat(ville !== 'Paris' ? ['Paris'] : []));
+    if (i >= 0 && jours[i + 1]) jours[i + 1].dernier = true; // séjour terminé (celui en cours aujourd'hui ne l'est pas)
+    // D'une ville à l'autre : retour à Paris le plus souvent ; entre deux villes hors Paris, seulement s'il existe un vol/jet direct
+    const direct = v => trajets.some(t => (t.de === ville && t.a === v) || (t.a === ville && t.de === v));
+    const autres = villes.filter(v => v !== ville && (ville === 'Paris' || direct(v)));
+    const suivante = ville !== 'Paris' && (Math.random() < 0.55 || !autres.length) ? 'Paris' : pick(autres.length ? autres : villes.filter(v => v !== ville));
     arrivee = { de: ville, a: suivante };
     ville = suivante;
   }
@@ -985,9 +990,11 @@ function genererLuxe(niveau, nombre) {
     const lieu = r.de === j.arrivee.de ? r.l : r.prefixe + [...r.etapes].reverse().join(' → ');
     ajoute(j, idx, r.e, lieu, rnd(420, 690)); j.depart = j.tx[0].m; total++;
   });
+  // Jour d'arrivée sans vol payé avec la carte (vol régulier) : les achats commencent l'après-midi
+  jours.forEach(j => { if (j.arrivee && j.depart === undefined) j.depart = rnd(600, 720); });
   // 3) L'hôtel, réglé le dernier jour d'un séjour hors de Paris
   jours.forEach((j, idx) => {
-    if (!j.dernier || j.ville === 'Paris' || total >= nombre * 0.55) return;
+    if (!j.dernier || j.arrivee || j.ville === 'Paris' || total >= nombre * 0.55) return;
     const h = parVille[j.ville].filter(x => /Hôtel|Ritz|Four Seasons|Cheval Blanc|Eden-Roc|Burj|Aman/.test(x.e[0] + x.l));
     if (!h.length) return;
     const m = rnd(600, 720); if (!libre(j, m)) return;
@@ -1023,26 +1030,11 @@ function genererLuxe(niveau, nombre) {
   }
   return tx;
 }
-function luxeSheet(c, after) {
-  let niveau = 2, nombre = 25, solde = true;
-  const sh = sheet({
-    title: 'Historique de luxe', right: 'Générer',
-    body: h('div', null,
-      h('div', { class: 'up-hero' }, h('div', { class: 'up-star' }, '✦'), h('h2', null, 'Un historique de luxe en un geste')),
-      h('h4', null, 'Niveau'),
-      seg([['1', 'Luxe'], ['2', 'Grand luxe'], ['3', 'Milliardaire']], '2', v => { niveau = +v; }),
-      h('h4', null, 'Transactions'),
-      seg([['12', '12'], ['25', '25'], ['50', '50']], '25', v => { nombre = +v; }),
-      h('h4', null, 'Solde'),
-      seg([['1', 'Générer le solde'], ['0', 'Garder le solde']], '1', v => { solde = v === '1'; }),
-      h('p', { class: 'note' }, 'Mode, joaillerie, montres, grandes tables, palaces, jets, voitures, cigares… Remplace l’historique de cette carte. Génère à nouveau pour une autre version.')),
-    onRight: () => {
-      c.tx = genererLuxe(niveau, nombre);
-      if (solde) { const [a, b] = LUXE_SOLDE[niveau]; c.solde = String(Math.round(Math.exp(rnd(Math.log(a), Math.log(b))) * 100) / 100); c.soldeCache = false; }
-      save(); sh.close(); buildDetail(); renderStack(); after?.();
-      toast('Historique généré');
-    },
-  });
+// « Générer un historique » : on choisit la carte, ça génère tout de suite (100 à 200 transactions cohérentes)
+function genererPour(c, after) {
+  c.tx = genererLuxe(2, Math.round(rnd(100, 200)));
+  save(); buildDetail(); renderStack(); after?.();
+  toast(`Historique généré : ${c.tx.length} transactions`);
 }
 
 function txRow(t, onclick) {
@@ -1063,7 +1055,7 @@ function historySheet(c) {
     sh.set(null, h('div', null,
       h('div', { class: 'group' }, field('Titre', titre)),
       h('div', { class: 'group' }, h('button', { class: 'row blue', onclick: () => editTx(c, null, draw) }, '+ Ajouter une transaction'),
-        h('button', { class: 'row blue', onclick: () => luxeSheet(c, draw) }, '✦ Générer un historique de luxe')),
+        h('button', { class: 'row blue', onclick: () => genererPour(c, draw) }, 'Générer un historique')),
       list.length ? h('div', { class: 'group' }, list.map(t => txRow(t, () => editTx(c, t, draw)))) : h('p', { class: 'note', style: { margin: '0 16px 24px' } }, 'Ton historique est vide.'),
       list.length ? h('div', { class: 'group' }, h('button', { class: 'row red center', onclick: () => actionSheet('Effacer tout l’historique de cette carte ?', [{
         label: 'Effacer l’historique', cls: 'red', run: () => { c.tx = []; save(); buildDetail(); draw(); },
@@ -1422,8 +1414,7 @@ function homeMenu() {
     ON_SITE && !compte ? { label: 'Se connecter', cls: 'bold', run: loginSheet } : null,
     { label: 'Personnaliser le solde', run: () => pickCard('Solde', editSolde) },
     { label: 'Personnaliser l’historique', run: () => pickCard('Historique', historySheet) },
-    { label: '✦ Générer un historique de luxe', run: () => pickCard('Historique de luxe', c => luxeSheet(c)) },
-    { label: 'Modifier ou retirer une carte', run: () => pickCard('Carte', c => { selId = c.id; cardMenu(); }, true) },
+    { label: 'Générer un historique', run: () => pickCard('Générer un historique', c => genererPour(c)) },
     FACE.off
       ? { label: 'Activer Face ID', cls: 'bold', run: () => { localStorage.removeItem('faceid-off'); toast('Face ID activé'); } }
       : { label: 'Désactiver Face ID', cls: 'red', run: () => { localStorage.setItem('faceid-off', '1'); toast('Face ID désactivé'); } },
