@@ -356,3 +356,54 @@ button.balance:active { background: #2a2a2c; }
 
 .pick-card { position: relative; width: 62px; aspect-ratio: 1.586; border-radius: 6px; overflow: hidden; flex: none; background: #2c2c2e; }
 .pick-card .face { font-size: 0; }
+
+/* ---------- Upgrade (bouton doré animé) ---------- */
+#upgrade {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  width: calc(var(--cw) + 4px); height: 56px; margin: -4px auto 18px;
+  border-radius: 18px; color: #2b1d00;
+  background: linear-gradient(110deg, #a8741f 0%, #e9c565 22%, #fff1bd 38%, #e9c565 52%, #b8862b 72%, #f3d684 100%);
+  background-size: 260% 100%;
+  box-shadow: 0 0 0 .5px rgba(255, 236, 170, .6) inset, 0 6px 22px rgba(233, 190, 90, .28);
+  animation: shimmer 3.2s linear infinite, glow 2.6s ease-in-out infinite;
+  transition: transform .15s, opacity .3s;
+}
+#upgrade:active { transform: scale(.97); }
+body.detail #upgrade { opacity: 0; pointer-events: none; }
+.ug-t { font-size: 17px; font-weight: 800; letter-spacing: .2px; }
+.ug-star { display: inline-block; animation: twinkle 1.6s ease-in-out infinite; }
+.ug-s { font-size: 12.5px; font-weight: 600; opacity: .78; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -160% 0; } }
+@keyframes glow { 0%, 100% { box-shadow: 0 0 0 .5px rgba(255, 236, 170, .6) inset, 0 6px 22px rgba(233, 190, 90, .22); } 50% { box-shadow: 0 0 0 .5px rgba(255, 236, 170, .6) inset, 0 6px 30px rgba(233, 190, 90, .45); } }
+@keyframes twinkle { 0%, 100% { transform: scale(1) rotate(0); } 50% { transform: scale(1.25) rotate(20deg); } }
+
+/* Catalogue : cartes verrouillées et tuile Upgrade */
+.cat-tile.locked .cat-img { filter: grayscale(1) brightness(.45); }
+.cat-tile.locked .cat-name { color: var(--l3); }
+.cat-tile.locked .cat-badge { background: rgba(0, 0, 0, .55); }
+.cat-tile.locked .cat-badge svg { width: 13px; height: 13px; }
+.cat-up {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  color: #2b1d00; text-align: center;
+  background: linear-gradient(110deg, #a8741f 0%, #e9c565 22%, #fff1bd 38%, #e9c565 52%, #b8862b 72%, #f3d684 100%) !important;
+  background-size: 260% 100% !important;
+  animation: shimmer 3.2s linear infinite;
+}
+.cu-t { font-size: 16px; font-weight: 800; }
+.cu-s { font-size: 11.5px; font-weight: 600; opacity: .8; }
+.gold-txt { color: #e9c565 !important; }
+
+/* Feuille Upgrade */
+.up-hero { text-align: center; margin: 10px 0 22px; }
+.up-hero h2 { font-size: 24px; font-weight: 800; }
+.up-star { font-size: 40px; color: #e9c565; margin-bottom: 6px; animation: twinkle 1.6s ease-in-out infinite; }
+.up-opt {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  padding: 16px; margin-bottom: 10px; border-radius: 16px; background: var(--cell2);
+  transition: transform .15s;
+}
+.up-opt:active { transform: scale(.98); }
+.up-opt.gold { color: #2b1d00; background: linear-gradient(110deg, #a8741f 0%, #e9c565 22%, #fff1bd 38%, #e9c565 52%, #b8862b 72%, #f3d684 100%); background-size: 260% 100%; animation: shimmer 3.2s linear infinite; }
+.up-t { font-size: 17px; font-weight: 700; }
+.up-s { font-size: 13px; opacity: .7; margin-top: 2px; }
+.up-p { font-size: 17px; font-weight: 800; white-space: nowrap; }

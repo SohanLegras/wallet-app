@@ -19,6 +19,7 @@ const TYPES = {
 };
 
 const ICON = {
+  lock: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 10V7.5a5 5 0 0 1 10 0V10h.5A1.5 1.5 0 0 1 19 11.5v8a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5v-8A1.5 1.5 0 0 1 6.5 10H7zm2 0h6V7.5a3 3 0 0 0-6 0V10z"/></svg>',
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg>',
   dots: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="4.5" cy="12" r="2.3"/><circle cx="12" cy="12" r="2.3"/><circle cx="19.5" cy="12" r="2.3"/></svg>',
   face: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 20v-8a6 6 0 0 1 6-6h8M44 6h8a6 6 0 0 1 6 6v8M58 44v8a6 6 0 0 1-6 6h-8M20 58h-8a6 6 0 0 1-6-6v-8"/><path d="M22 24v5M42 24v5M32 24v12a2 2 0 0 1-2 2h-1.5M23 44.5c5 4 13 4 18 0"/></svg>',
@@ -571,8 +572,9 @@ function migrate() {
 }
 
 /* ---------- Catalogue Basecarte (bouton +) ---------- */
+let catRedraw = null;
 function catalogSheet() {
-  const sh = sheet({ title: 'Cartes Basecarte', left: '', right: 'OK', onRight: () => sh.close() });
+  const sh = sheet({ title: 'Cartes Basecarte', left: '', right: 'OK', onRight: () => { catRedraw = null; sh.close(); } });
   const has = id => state.cartes.some(c => c.catalogue === id);
   const tiles = new Map();
   const refresh = () => tiles.forEach((t, id) => t.classList.toggle('on', has(id)));
@@ -586,19 +588,39 @@ function catalogSheet() {
       save(); renderStack(); refresh();
     }
   };
-  sh.set(null, h('div', null,
-    COLLECTIONS.map(([cat, titre]) => [
-      h('h4', null, titre),
-      h('div', { class: 'catalog' }, CATALOGUE.filter(x => x[2] === cat).map(([id, nom, , img, taille]) => {
-        const t = h('button', { type: 'button', class: 'cat-tile', 'aria-label': nom, onclick: () => toggle(id, nom) },
-          lazyBg(h('div', { class: 'cat-img' }), img, taille),
-          h('div', { class: 'cat-badge', html: `<span class="b-pl">${ICON.plusSm}</span><span class="b-ck">${ICON.checkSm}</span>` }),
-          h('div', { class: 'cat-name' }, nom));
-        tiles.set(id, t);
-        return t;
-      })),
-    ])));
-  refresh();
+  const tile = ([id, nom, , img, taille]) => {
+    if (!OFFRE.owns(id)) {
+      return h('button', { type: 'button', class: 'cat-tile locked', 'aria-label': nom + ' (verrouillée)', onclick: () => upgradeSheet(id) },
+        lazyBg(h('div', { class: 'cat-img' }), img, taille),
+        h('div', { class: 'cat-badge', html: ICON.lock }),
+        h('div', { class: 'cat-name' }, nom));
+    }
+    const t = h('button', { type: 'button', class: 'cat-tile', 'aria-label': nom, onclick: () => toggle(id, nom) },
+      lazyBg(h('div', { class: 'cat-img' }), img, taille),
+      h('div', { class: 'cat-badge', html: `<span class="b-pl">${ICON.plusSm}</span><span class="b-ck">${ICON.checkSm}</span>` }),
+      h('div', { class: 'cat-name' }, nom));
+    tiles.set(id, t);
+    return t;
+  };
+  const draw = () => {
+    tiles.clear();
+    const mine = OFFRE.complete ? [] : CATALOGUE.filter(x => OFFRE.owns(x[0]));
+    sh.set(null, h('div', null,
+      OFFRE.complete ? null : [
+        h('h4', null, 'Ma collection'),
+        h('div', { class: 'catalog' }, mine.map(tile),
+          h('button', { type: 'button', class: 'cat-tile', onclick: () => upgradeSheet() },
+            h('div', { class: 'cat-img cat-up' }, h('div', { class: 'cu-t' }, 'Upgrade ✦'), h('div', { class: 'cu-s' }, `${PRIX.carte} la carte`), h('div', { class: 'cu-s' }, `${PRIX.tout} toute la collection`)),
+            h('div', { class: 'cat-name gold-txt' }, 'Débloquer plus de cartes'))),
+      ],
+      COLLECTIONS.map(([cat, titre]) => {
+        const list = CATALOGUE.filter(x => x[2] === cat && (OFFRE.complete || !OFFRE.owns(x[0])));
+        return list.length ? [h('h4', null, titre), h('div', { class: 'catalog' }, list.map(tile))] : null;
+      })));
+    refresh();
+  };
+  catRedraw = draw;
+  draw();
 }
 
 /* ---------- Ajouter / modifier une carte ---------- */
@@ -878,6 +900,66 @@ function deleteCard(id) {
   setTimeout(() => { state.cartes = state.cartes.filter(c => c.id !== id); save(); renderStack(); }, 350);
 }
 
+/* ---------- Offre du client (DÉMO, sans paiement) ----------
+   complete : toute la collection · cartes : seulement les cartes listées.
+   Liens de test : ?offre=complete  ou  ?offre=carte&carte=<id du site>
+   Plus tard, l'offre viendra des achats Basecarte (Stripe) au lieu de l'adresse. */
+const PRIX = { carte: '4,99 €', tout: '9,99 €' };
+const OFFRE = {
+  get() { try { return JSON.parse(localStorage.getItem('offre')) || { type: 'complete' }; } catch { return { type: 'complete' }; } },
+  set(o) { localStorage.setItem('offre', JSON.stringify(o)); drawUpgrade(); catRedraw?.(); },
+  get complete() { return this.get().type === 'complete'; },
+  owns(id) { const o = this.get(); return o.type === 'complete' || (o.cartes || []).includes(id); },
+};
+function cardFromCatalog(id) {
+  const e = catEntry(id);
+  return e && { id: uid(), type: 'bancaire', nom: e[1], sous: 'Débit', image: e[3], taille: e[4], catalogue: id, tx: [] };
+}
+// Lien de test : applique l'offre puis nettoie l'adresse
+function offreFromUrl() {
+  const q = new URLSearchParams(location.search);
+  const o = q.get('offre');
+  if (!o) return;
+  if (o === 'complete') {
+    localStorage.setItem('offre', JSON.stringify({ type: 'complete' }));
+    state.cartes = seed();
+  } else if (o === 'carte') {
+    const id = catEntry(q.get('carte')) ? q.get('carte') : 'lvamexnoir';
+    localStorage.setItem('offre', JSON.stringify({ type: 'cartes', cartes: [id] }));
+    state.cartes = [cardFromCatalog(id)];
+  }
+  save();
+  history.replaceState(null, '', location.pathname);
+}
+function drawUpgrade() {
+  const b = $('#upgrade');
+  b.hidden = OFFRE.complete;
+}
+function unlock(id) {
+  const o = OFFRE.get();
+  if (id) {
+    if (!state.cartes.some(c => c.catalogue === id)) { state.cartes.unshift(cardFromCatalog(id)); save(); renderStack(); }
+    OFFRE.set({ type: 'cartes', cartes: [...new Set([...(o.cartes || []), id])] });
+    toast('Carte débloquée');
+  } else {
+    OFFRE.set({ type: 'complete' });
+    toast('Toute la collection est débloquée');
+  }
+}
+function upgradeSheet(id) {
+  const e = id && catEntry(id);
+  const sh = sheet({ title: 'Upgrade', left: 'Fermer' });
+  const option = (titre, sous, prix, gold, run) => h('button', { class: 'up-opt' + (gold ? ' gold' : ''), onclick: run },
+    h('div', { class: 'grow' }, h('div', { class: 'up-t' }, titre), h('div', { class: 'up-s' }, sous)),
+    h('div', { class: 'up-p' }, prix));
+  sh.set(null, h('div', null,
+    e ? h('div', { class: 'preview' }, cardEl({ type: 'bancaire', nom: e[1], image: e[3], taille: e[4] })) : h('div', { class: 'up-hero' }, h('div', { class: 'up-star' }, '✦'), h('h2', null, 'Débloque plus de cartes')),
+    option('Toute la collection', `Les ${CATALOGUE.length} cartes Basecarte, et toutes les prochaines`, PRIX.tout, true, () => { sh.close(); unlock(); }),
+    e ? option('Seulement cette carte', e[1], PRIX.carte, false, () => { sh.close(); unlock(id); })
+      : option('Une carte au choix', 'Touche une carte grisée dans le catalogue', PRIX.carte, false, () => { sh.close(); setTimeout(catalogSheet, 320); }),
+    h('p', { class: 'note', style: { textAlign: 'center', marginTop: '18px' } }, 'Démo : aucun paiement n’est demandé.')));
+}
+
 /* ---------- Mise à jour automatique ----------
    À chaque ouverture et à chaque retour au premier plan, l'app regarde si une nouvelle
    version est en ligne. Si oui, elle se recharge toute seule (après la fermeture d'une
@@ -966,6 +1048,9 @@ async function start() {
     state = { cartes: seed() };
   }
   applyCatalog({ cartes: CATALOGUE, collections: COLLECTIONS });
+  offreFromUrl();
+  $('#upgrade').onclick = () => upgradeSheet();
+  drawUpgrade();
   renderStack();
   loadCatalog();
   installHint();

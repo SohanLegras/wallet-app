@@ -1,6 +1,6 @@
 // Mode hors ligne + mises à jour immédiates.
 // Change VERSION à chaque mise à jour.
-const VERSION = 'wallet-v8';
+const VERSION = 'wallet-v9';
 const IMG = 'wallet-images'; // visuels des cartes venant de basecarte.com
 const ASSETS = ['./', './index.html', './style.css', './app.js', './catalogue.js', './lib/lottie_light.min.js', './lib/faceid.json', './manifest.webmanifest',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
