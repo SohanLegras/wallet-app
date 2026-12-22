@@ -1,0 +1,725 @@
+'use strict';
+
+/* =========================================================
+   Wallet — web app façon Apple Wallet
+   Données stockées sur l'appareil (IndexedDB), rien n'est envoyé.
+   ========================================================= */
+
+const DESIGNS = [
+  ['neonsunset', 'Sunset'], ['neonpalm', 'Palmiers'], ['neonrose', 'Néon rose'],
+  ['wallnuit', 'Nuit'], ['wallmarbre', 'Marbre'], ['wallacier', 'Acier'],
+  ['eliteorrose', 'Or rose'], ['eliteplatine', 'Platine'],
+  ['rougeblanc', 'Rouge et blanc'], ['rougediamant', 'Diamant rouge'], ['rougesombre', 'Rouge sombre'],
+];
+const COLORS = ['#1c1c1e', '#3a3a3c', '#0a84ff', '#5e5ce6', '#bf5af2', '#ff375f',
+  '#ff453a', '#ff9f0a', '#ffd60a', '#30d158', '#00c7be', '#64d2ff'];
+const TYPES = {
+  bancaire: 'Carte bancaire',
+  fidelite: 'Carte de fidélité',
+  pass: 'Billet ou pass',
+};
+
+const ICON = {
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 4.5v15M4.5 12h15"/></svg>',
+  dots: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.1"/><circle cx="12" cy="12" r="2.1"/><circle cx="19" cy="12" r="2.1"/></svg>',
+  share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M8 11H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2"/></svg>',
+};
+
+/* ---------- Petits outils ---------- */
+const $ = s => document.querySelector(s);
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  if (props) for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'html') el.innerHTML = v;
+    else if (k in el) el[k] = v;
+    else el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid instanceof Node ? kid : String(kid));
+  return el;
+}
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const euro = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
+const parseNum = s => { const n = parseFloat(String(s).replace(/\s/g, '').replace(',', '.')); return isFinite(n) ? n : null; };
+function isoDay(offset = 0) {
+  const d = new Date(); d.setDate(d.getDate() + offset);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function relDate(iso) {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const diff = Math.round((today - date) / 86400000);
+  if (diff === 0) return "Aujourd'hui";
+  if (diff === 1) return 'Hier';
+  if (diff > 1 && diff < 7) { const s = date.toLocaleDateString('fr-FR', { weekday: 'long' }); return s[0].toUpperCase() + s.slice(1); }
+  return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: date.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
+}
+function longDate(iso) {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+function shade(hex, amt) { // amt > 0 éclaircit, < 0 assombrit
+  const n = parseInt(hex.slice(1), 16);
+  const ch = [n >> 16, (n >> 8) & 255, n & 255].map(c => Math.round(amt > 0 ? c + (255 - c) * amt : c * (1 + amt)));
+  return `rgb(${ch.join(',')})`;
+}
+const grad = hex => `linear-gradient(155deg, ${shade(hex, .22)} 0%, ${hex} 52%, ${shade(hex, -.3)} 100%)`;
+function hue(str) { let x = 0; for (const c of str) x = (x * 31 + c.charCodeAt(0)) >>> 0; return COLORS[2 + (x % (COLORS.length - 2))]; }
+
+/* ---------- Stockage (IndexedDB) ---------- */
+const DB = {
+  db: null,
+  open() {
+    return this.db ||= new Promise((res, rej) => {
+      const r = indexedDB.open('wallet', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('kv');
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+  },
+  async get(k) {
+    const db = await this.open();
+    return new Promise((res, rej) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+  },
+  async set(k, v) {
+    const db = await this.open();
+    return new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); });
+  },
+};
+
+let state = { cartes: [] };
+let saveTimer;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => DB.set('state', state).catch(err => alert("Impossible d'enregistrer : " + err.message)), 120);
+}
+
+function seed() {
+  const tx = (nom, montant, j, detail) => ({ id: uid(), nom, montant, date: isoDay(-j), detail });
+  return [
+    { id: uid(), type: 'bancaire', nom: 'Basecarte Sunset', sous: 'Débit', last4: '4821', image: 'cartes/neonsunset.jpg', exemple: true,
+      tx: [tx('Boulangerie', 4.6, 0, 'Pain et viennoiseries'), tx('Métro', 2.15, 1, 'Transport'), tx('Supermarché', 38.9, 2, 'Courses'),
+        tx('Remboursement', -12, 4, 'Virement reçu'), tx('Café', 3.2, 6, 'Restauration')] },
+    { id: uid(), type: 'bancaire', nom: 'Basecarte Nuit', sous: 'Crédit', last4: '0937', image: 'cartes/wallnuit.jpg', solde: '1240.50', exemple: true,
+      tx: [tx('Cinéma', 11.5, 1, 'Loisirs'), tx('Librairie', 18, 3, 'Livres')] },
+    { id: uid(), type: 'bancaire', nom: 'Basecarte Or rose', sous: 'Débit', last4: '5512', image: 'cartes/eliteorrose.jpg', exemple: true, tx: [] },
+    { id: uid(), type: 'fidelite', nom: 'Café du coin', couleur: '#30d158', code: 'CAFE20260417', points: '7', exemple: true },
+    { id: uid(), type: 'pass', nom: 'Concert', couleur: '#bf5af2', date: isoDay(24), lieu: 'Paris', code: 'TICKET-8841', exemple: true },
+  ];
+}
+
+/* ---------- Code-barres Code 128 (jeu B) ---------- */
+const C128 = ['212222', '222122', '222221', '121223', '121322', '131222', '122213', '122312', '132212', '221213', '221312', '231212', '112232', '122132', '122231', '113222', '123122', '123221', '223211', '221132', '221231', '213212', '223112', '312131', '311222', '321122', '321221', '312212', '322112', '322211', '212123', '212321', '232121', '111323', '131123', '131321', '112313', '132113', '132311', '211313', '231113', '231311', '112133', '112331', '132131', '113123', '113321', '133121', '313121', '211331', '231131', '213113', '213311', '213131', '311123', '311321', '331121', '312113', '312311', '332111', '314111', '221411', '431111', '111224', '111422', '121124', '121421', '141122', '141221', '112214', '112412', '122114', '122411', '142112', '142211', '241211', '221114', '413111', '241112', '134111', '111242', '121142', '121241', '114212', '124112', '124211', '411212', '421112', '421211', '212141', '214121', '412121', '111143', '111341', '131141', '114113', '114311', '411113', '411311', '113141', '114131', '311141', '411131', '211412', '211214', '211232', '2331112'];
+function barcodeSVG(text) {
+  const chars = [...String(text)].filter(c => c.charCodeAt(0) >= 32 && c.charCodeAt(0) <= 126);
+  const codes = [104, ...chars.map(c => c.charCodeAt(0) - 32)];
+  let sum = 104; for (let i = 1; i < codes.length; i++) sum += codes[i] * i;
+  codes.push(sum % 103, 106);
+  let x = 10, rects = '';
+  for (const code of codes) {
+    const p = C128[code];
+    for (let k = 0; k < p.length; k++) { const w = +p[k]; if (k % 2 === 0) rects += `<rect x="${x}" width="${w}" height="60"/>`; x += w; }
+  }
+  return `<svg viewBox="0 0 ${x + 10} 60" preserveAspectRatio="none" shape-rendering="crispEdges">${rects}</svg>`;
+}
+
+/* ---------- Mesures ---------- */
+let CW = 358, CH = 226, PEEK = 60, ST = 0, SB = 0;
+function measure() {
+  CW = Math.min(innerWidth, 520) - 32;
+  CH = Math.round(CW / 1.586);
+  PEEK = Math.round(CH * .27);
+  const cs = getComputedStyle($('#probe'));
+  ST = parseFloat(cs.paddingTop) || 0;
+  SB = parseFloat(cs.paddingBottom) || 0;
+  document.documentElement.style.setProperty('--cw', CW + 'px');
+  document.documentElement.style.setProperty('--ch', CH + 'px');
+}
+
+/* ---------- Face d'une carte ---------- */
+function face(c) {
+  const el = h('div', { class: 'face' });
+  if (c.image) el.style.backgroundImage = `url("${c.image}")`;
+  else el.style.background = grad(c.couleur || '#1c1c1e');
+  if (c.image) return el;
+  el.append(h('div', { class: 'f-name' }, c.nom || TYPES[c.type]));
+  if (c.type === 'bancaire') {
+    el.append(h('div', { class: 'f-tr' }, c.sous || ''), h('div', { class: 'f-chip' }), h('div', { class: 'f-num' }, c.last4 ? '•••• ' + c.last4 : ''));
+  } else if (c.type === 'fidelite') {
+    if (c.points) el.append(h('div', { class: 'f-tr' }, h('small', null, 'Points'), h('b', null, c.points)));
+    if (c.code) el.append(h('div', { class: 'f-bottom' }, h('div', { class: 'f-field' }, h('small', null, 'Membre'), h('b', null, c.code))));
+  } else {
+    if (c.date) el.append(h('div', { class: 'f-tr' }, h('small', null, 'Date'), h('b', null, longDate(c.date))));
+    el.append(h('div', { class: 'f-bottom' },
+      c.lieu ? h('div', { class: 'f-field' }, h('small', null, 'Lieu'), h('b', null, c.lieu)) : null,
+      c.code ? h('div', { class: 'f-field' }, h('small', null, 'Billet'), h('b', null, c.code)) : null));
+  }
+  return el;
+}
+const cardEl = c => h('div', { class: 'card' }, face(c));
+
+/* ---------- Pile de cartes ---------- */
+const stackEl = $('#stack');
+const slots = new Map();
+let mode = 'stack';
+let selId = null;
+const byId = id => state.cartes.find(c => c.id === id);
+
+function renderStack() {
+  stackEl.innerHTML = '';
+  slots.clear();
+  for (const c of state.cartes) {
+    const s = h('div', { class: 'slot nosnap' }, cardEl(c));
+    s.dataset.id = c.id;
+    stackEl.append(s);
+    slots.set(c.id, s);
+  }
+  $('#empty').hidden = state.cartes.length > 0;
+  layout();
+  requestAnimationFrame(() => requestAnimationFrame(() => slots.forEach(s => s.classList.remove('nosnap'))));
+}
+
+function layout() {
+  const list = state.cartes;
+  const n = list.length;
+  stackEl.style.height = n ? ((n - 1) * PEEK + CH + 10) + 'px' : '0';
+  if (mode === 'stack') {
+    list.forEach((c, i) => {
+      const s = slots.get(c.id);
+      s.style.transform = `translate3d(0,${i * PEEK}px,0)`;
+      s.style.zIndex = i + 1;
+      s.style.opacity = 1;
+      s.classList.remove('sel');
+    });
+    return;
+  }
+  // Mode détail : la carte choisie en haut, les autres rangées en bas de l'écran.
+  const base = stackEl.getBoundingClientRect().top;
+  const topY = ST + 60;
+  const botY = innerHeight - SB - 58;
+  let j = 0;
+  list.forEach(c => {
+    const s = slots.get(c.id);
+    if (c.id === selId) {
+      s.style.transform = `translate3d(0,${topY - base}px,0)`;
+      s.style.zIndex = 100;
+      s.style.opacity = 1;
+      s.classList.add('sel');
+    } else {
+      const k = Math.min(j, 3);
+      s.style.transform = `translate3d(0,${botY + k * 9 - base}px,0) scale(${1 - (3 - k) * .012})`;
+      s.style.zIndex = 10 + j;
+      s.style.opacity = j > 3 ? 0 : 1;
+      s.classList.remove('sel');
+      j++;
+    }
+  });
+  const d = $('#detail');
+  d.style.top = (topY + CH + 20) + 'px';
+  d.style.bottom = (j ? innerHeight - botY + 12 : 0) + 'px';
+}
+
+function openCard(id) {
+  selId = id;
+  mode = 'detail';
+  slots.forEach(s => { s.firstChild.style.transform = ''; });
+  document.body.classList.add('detail');
+  buildDetail();
+  layout();
+}
+function closeCard() {
+  mode = 'stack';
+  selId = null;
+  document.body.classList.remove('detail');
+  layout();
+}
+function switchCard(dir) {
+  const i = state.cartes.findIndex(c => c.id === selId);
+  const next = state.cartes[i + dir];
+  if (!next) return;
+  selId = next.id;
+  const d = $('#detail');
+  d.classList.remove('swap'); void d.offsetWidth; d.classList.add('swap');
+  buildDetail();
+  layout();
+}
+
+/* Écartement des cartes quand on tire la liste vers le bas */
+$('#scroller').addEventListener('scroll', e => {
+  if (mode !== 'stack') return;
+  const pull = Math.max(0, -e.target.scrollTop);
+  state.cartes.forEach((c, i) => {
+    const card = slots.get(c.id)?.firstChild;
+    if (!card) return;
+    card.style.transition = 'none';
+    card.style.transform = pull ? `translate3d(0,${i * pull * .32}px,0)` : '';
+  });
+}, { passive: true });
+
+/* ---------- Gestes : toucher, glisser, appui long pour réorganiser ---------- */
+let g = null;
+stackEl.addEventListener('pointerdown', e => {
+  const slot = e.target.closest('.slot');
+  if (!slot || g) return;
+  g = { id: slot.dataset.id, slot, pid: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false };
+  if (mode === 'stack') {
+    g.timer = setTimeout(() => startReorder(g), 430);
+  } else if (g.id === selId) {
+    try { slot.setPointerCapture(e.pointerId); } catch {}
+  }
+});
+addEventListener('pointermove', e => {
+  if (!g || e.pointerId !== g.pid) return;
+  g.dx = e.clientX - g.x0;
+  g.dy = e.clientY - g.y0;
+  const dist = Math.hypot(g.dx, g.dy);
+  if (mode === 'stack') {
+    if (g.dragging) moveReorder(g);
+    else if (dist > 8) { clearTimeout(g.timer); g.moved = true; }
+    return;
+  }
+  if (g.id !== selId) { if (dist > 8) g.moved = true; return; }
+  if (dist > 6) g.moved = true;
+  if (!g.axis && dist > 8) g.axis = Math.abs(g.dx) > Math.abs(g.dy) ? 'x' : 'y';
+  const card = g.slot.firstChild;
+  card.style.transition = 'none';
+  let tx = 0, ty = 0;
+  if (g.axis === 'x') {
+    const i = state.cartes.findIndex(c => c.id === selId);
+    const edge = (g.dx > 0 && i === 0) || (g.dx < 0 && i === state.cartes.length - 1);
+    tx = edge ? g.dx * .25 : g.dx;
+  } else if (g.axis === 'y') ty = g.dy > 0 ? g.dy * .85 : -Math.sqrt(-g.dy) * 2;
+  card.style.transform = `translate3d(${tx}px,${ty}px,0) rotate(${tx * .012}deg)`;
+});
+function endGesture(e) {
+  if (!g || e.pointerId !== g.pid) return;
+  clearTimeout(g.timer);
+  const G = g; g = null;
+  const tap = !G.moved && e.type === 'pointerup';
+  if (mode === 'stack') {
+    if (G.dragging) endReorder(G);
+    else if (tap) openCard(G.id);
+    return;
+  }
+  if (G.id !== selId) { if (tap) closeCard(); return; }
+  const card = G.slot.firstChild;
+  card.style.transition = '';
+  card.style.transform = '';
+  if (G.axis === 'x' && Math.abs(G.dx) > 60) switchCard(G.dx < 0 ? 1 : -1);
+  else if (G.axis === 'y' && G.dy > 90) closeCard();
+}
+addEventListener('pointerup', endGesture);
+addEventListener('pointercancel', endGesture);
+document.addEventListener('touchmove', e => {
+  if (g && (g.dragging || (mode === 'detail' && g.id === selId))) e.preventDefault();
+}, { passive: false });
+
+function startReorder(G) {
+  if (g !== G || G.moved || state.cartes.length < 2) return;
+  G.dragging = true;
+  G.order = state.cartes.map(c => c.id);
+  G.from = G.to = G.order.indexOf(G.id);
+  G.slot.classList.add('lifted');
+  G.slot.style.zIndex = 999;
+  G.slot.style.transform = `translate3d(0,${G.from * PEEK}px,0) scale(1.04)`;
+  try { G.slot.setPointerCapture(G.pid); } catch {}
+  navigator.vibrate?.(10);
+}
+function moveReorder(G) {
+  const n = G.order.length;
+  const y = clamp(G.from * PEEK + G.dy, -PEEK * .6, (n - 1) * PEEK + PEEK * .6);
+  G.slot.style.transform = `translate3d(0,${y}px,0) scale(1.04)`;
+  const to = clamp(Math.round(y / PEEK), 0, n - 1);
+  if (to === G.to) return;
+  G.to = to;
+  const ids = G.order.filter(i => i !== G.id);
+  ids.splice(to, 0, G.id);
+  ids.forEach((id, i) => {
+    if (id === G.id) return;
+    const s = slots.get(id);
+    s.style.transform = `translate3d(0,${i * PEEK}px,0)`;
+    s.style.zIndex = i + 1;
+  });
+}
+function endReorder(G) {
+  const ids = G.order.filter(i => i !== G.id);
+  ids.splice(G.to, 0, G.id);
+  state.cartes = ids.map(byId);
+  G.slot.classList.remove('lifted');
+  save();
+  layout();
+}
+
+/* ---------- Contenu sous la carte ouverte ---------- */
+function buildDetail() {
+  const c = byId(selId);
+  const box = $('#detailInner');
+  box.innerHTML = '';
+  if (!c) return;
+
+  if (c.type === 'bancaire') {
+    const solde = parseNum(c.solde);
+    if (solde != null) box.append(h('div', { class: 'group balance' }, h('small', null, 'Solde'), h('b', null, euro.format(solde))));
+    box.append(h('div', { class: 'sec-h' }, h('h3', null, 'Dernières transactions'), h('button', { onclick: () => editTx(c) }, 'Ajouter')));
+    const list = [...(c.tx || [])].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    if (!list.length) box.append(h('div', { class: 'group nothing' }, 'Aucune transaction pour le moment.'));
+    else box.append(h('div', { class: 'group' }, list.map(t => h('button', { class: 'row tx', onclick: () => editTx(c, t) },
+      h('div', { class: 'tx-ic', style: { background: grad(hue(t.nom || '?')) } }, (t.nom || '?').trim()[0]?.toUpperCase() || '?'),
+      h('div', { class: 'grow' }, h('div', { class: 't1' }, t.nom || 'Transaction'),
+        t.detail ? h('div', { class: 't2' }, t.detail) : null,
+        h('div', { class: 't2' }, relDate(t.date))),
+      h('div', { class: 'amt' + (t.montant < 0 ? ' plus' : '') }, (t.montant < 0 ? '+' : '') + euro.format(Math.abs(t.montant || 0))),
+      h('div', { class: 'chev' }, '›')))));
+  } else {
+    if (c.code) box.append(h('div', { class: 'barcode' }, h('div', { html: barcodeSVG(c.code) }), h('div', { class: 'code' }, c.code),
+      h('div', { class: 'tip' }, "Monte la luminosité de l'écran pour le scanner.")));
+    const fields = c.type === 'fidelite'
+      ? [['Points', c.points], ['Numéro', c.code]]
+      : [['Date', c.date && longDate(c.date)], ['Lieu', c.lieu], ['Billet', c.code]];
+    const shown = fields.filter(f => f[1]);
+    if (shown.length) box.append(h('div', { class: 'fields' }, shown.map(([k, v]) => h('div', null, h('small', null, k), h('b', null, v)))));
+    if (c.notes) box.append(h('div', { class: 'group' }, h('div', { class: 'row' }, h('div', { class: 'grow t2', style: { whiteSpace: 'pre-wrap' } }, c.notes))));
+  }
+}
+
+/* ---------- Feuilles (sheets) ---------- */
+function sheet({ title, left = 'Annuler', right, onRight, body }) {
+  const back = h('div', { class: 'backdrop' });
+  const rightBtn = right ? h('button', { class: 'r', onclick: () => onRight?.() }, right) : h('span');
+  const nav = h('div', { class: 'nav' }, h('button', { class: 'l', onclick: () => close() }, left), h('div', { class: 'ttl' }, title || ''), rightBtn);
+  const content = h('div', { class: 'sheet-body' });
+  const el = h('div', { class: 'sheet' }, h('div', { class: 'grab' }), nav, content);
+  document.body.append(back, el);
+  back.addEventListener('click', () => close());
+  const ctl = {
+    el, content, rightBtn,
+    set(title2, node) { if (title2 != null) nav.querySelector('.ttl').textContent = title2; content.innerHTML = ''; content.append(node); content.scrollTop = 0; },
+    close,
+  };
+  function close() {
+    el.classList.remove('open', 'drag'); el.style.transform = '';
+    back.classList.remove('open');
+    document.activeElement?.blur?.();
+    setTimeout(() => { el.remove(); back.remove(); }, 450);
+  }
+  // glisser vers le bas pour fermer
+  let d = null;
+  const grabArea = [nav, el.firstChild];
+  grabArea.forEach(a => a.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; d = { y0: e.clientY, id: e.pointerId }; el.classList.add('drag'); try { a.setPointerCapture(e.pointerId); } catch {} }));
+  el.addEventListener('pointermove', e => { if (!d || e.pointerId !== d.id) return; el.style.transform = `translateY(${Math.max(0, e.clientY - d.y0)}px)`; });
+  const up = e => { if (!d || e.pointerId !== d.id) return; const dy = e.clientY - d.y0; d = null; el.classList.remove('drag'); if (dy > 110) close(); else el.style.transform = ''; };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+
+  if (body) content.append(body);
+  requestAnimationFrame(() => requestAnimationFrame(() => { el.classList.add('open'); back.classList.add('open'); }));
+  return ctl;
+}
+
+function actionSheet(message, actions) {
+  const layer = h('div', { class: 'aslayer' });
+  const close = () => { layer.classList.remove('open'); setTimeout(() => layer.remove(), 400); };
+  layer.append(h('div', { class: 'as' },
+    h('div', { class: 'grp' }, message ? h('div', { class: 'msg' }, message) : null,
+      actions.map(a => h('button', { class: a.cls || '', onclick: () => { close(); setTimeout(a.run, 220); } }, a.label))),
+    h('button', { class: 'cancel', onclick: close }, 'Annuler')));
+  layer.addEventListener('click', e => { if (e.target === layer) close(); });
+  document.body.append(layer);
+  requestAnimationFrame(() => requestAnimationFrame(() => layer.classList.add('open')));
+}
+
+/* Ligne de formulaire (libellé + champ) */
+function field(label, input) { return h('div', { class: 'field' }, h('label', null, label), input); }
+function seg(options, value, onChange) {
+  const el = h('div', { class: 'seg' });
+  const draw = v => el.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  options.forEach(([v, label]) => { const b = h('button', { type: 'button', onclick: () => { draw(v); onChange(v); } }, label); b.dataset.v = v; el.append(b); });
+  draw(value);
+  return el;
+}
+
+/* ---------- Ajouter / modifier une carte ---------- */
+function addCard() {
+  const sh = sheet({ title: 'Ajouter à Wallet' });
+  const choice = (type, desc, bg) => h('button', { class: 'row tap', onclick: () => cardForm(type, null, sh) },
+    h('div', { class: 'ch-ic', style: { background: bg } }),
+    h('div', { class: 'grow' }, h('div', { class: 't1' }, TYPES[type]), h('div', { class: 't2' }, desc)),
+    h('div', { class: 'chev' }, '›'));
+  sh.set(null, h('div', null,
+    h('h4', null, 'Type de carte'),
+    h('div', { class: 'group choices' },
+      choice('bancaire', 'Design Basecarte ou ta propre photo', 'url(cartes/neonsunset.jpg) center/cover'),
+      choice('fidelite', 'Avec code-barres à scanner en caisse', grad('#30d158')),
+      choice('pass', 'Concert, évènement, transport', grad('#bf5af2'))),
+    h('p', { class: 'note', style: { marginTop: '-14px' } }, 'Tes cartes restent uniquement sur cet appareil.')));
+}
+
+function cardForm(type, existing, sh) {
+  const c = existing ? structuredClone(existing) : {
+    id: uid(), type, nom: '', sous: 'Débit', tx: [],
+    image: type === 'bancaire' ? 'cartes/neonsunset.jpg' : null,
+    couleur: type === 'fidelite' ? '#30d158' : type === 'pass' ? '#bf5af2' : '#0a84ff',
+  };
+  let look = c.image ? (c.image.startsWith('data:') ? 'photo' : 'design') : 'couleur';
+
+  const prev = h('div', { class: 'preview' });
+  const drawPrev = () => { prev.innerHTML = ''; prev.append(cardEl(c)); };
+
+  const inp = (key, placeholder, extra = {}) => h('input', {
+    value: c[key] ?? '', placeholder, autocomplete: 'off', enterKeyHint: 'done',
+    oninput: e => { c[key] = e.target.value; drawPrev(); }, ...extra,
+  });
+
+  // Apparence
+  const lookBox = h('div');
+  const drawLook = () => {
+    lookBox.innerHTML = '';
+    if (look === 'design') {
+      lookBox.append(h('div', { class: 'designs' }, DESIGNS.map(([id, label]) => {
+        const src = `cartes/${id}.jpg`;
+        return h('button', { type: 'button', 'aria-label': label, class: c.image === src ? 'on' : '', style: { backgroundImage: `url(${src})` },
+          onclick: e => { c.image = src; lookBox.querySelectorAll('.designs button').forEach(b => b.classList.remove('on')); e.currentTarget.classList.add('on'); drawPrev(); } });
+      })));
+    } else if (look === 'photo') {
+      lookBox.append(h('div', { class: 'group' }, h('button', { type: 'button', class: 'row blue center', onclick: () => pickPhoto(url => { c.image = url; drawPrev(); }) },
+        c.image?.startsWith('data:') ? 'Changer la photo' : 'Choisir une photo')),
+      h('p', { class: 'note' }, 'La photo est recadrée au format carte. Tes photos restent sur cet appareil.'));
+    } else {
+      lookBox.append(h('div', { class: 'group' }, h('div', { class: 'swatches' }, COLORS.map(col => h('button', {
+        type: 'button', class: c.couleur === col ? 'on' : '', style: { background: grad(col) }, 'aria-label': col,
+        onclick: e => { c.couleur = col; lookBox.querySelectorAll('.swatches button').forEach(b => b.classList.remove('on')); e.currentTarget.classList.add('on'); drawPrev(); },
+      })))));
+    }
+  };
+  const setLook = v => {
+    look = v;
+    if (v === 'couleur') c.image = null;
+    if (v === 'design' && !c.image?.startsWith('cartes/')) c.image = 'cartes/neonsunset.jpg';
+    if (v === 'photo') { if (!c.image?.startsWith('data:')) { c.image = null; pickPhoto(url => { c.image = url; drawPrev(); drawLook(); }); } }
+    drawLook(); drawPrev();
+  };
+
+  // Champs selon le type
+  let infos;
+  if (c.type === 'bancaire') {
+    infos = h('div', { class: 'group' },
+      field('Nom', inp('nom', 'Ma carte')),
+      h('div', { class: 'field' }, h('label', null, 'Type'), seg([['Débit', 'Débit'], ['Crédit', 'Crédit']], c.sous || 'Débit', v => { c.sous = v; drawPrev(); })),
+      field('4 derniers chiffres', inp('last4', '1234', { inputMode: 'numeric', oninput: e => {
+        const d = e.target.value.replace(/\D/g, '');
+        e.target.value = e.inputType === 'insertFromPaste' ? d.slice(-4) : d.slice(0, 4);
+        c.last4 = e.target.value; drawPrev();
+      } })),
+      field('Solde (facultatif)', inp('solde', '0,00 €', { inputMode: 'decimal' })));
+  } else if (c.type === 'fidelite') {
+    infos = h('div', { class: 'group' },
+      field('Enseigne', inp('nom', 'Nom du magasin')),
+      field('Numéro de carte', inp('code', 'Pour le code-barres', { autocapitalize: 'characters' })),
+      field('Points', inp('points', 'Facultatif', { inputMode: 'numeric' })));
+  } else {
+    infos = h('div', { class: 'group' },
+      field('Évènement', inp('nom', 'Nom')),
+      field('Date', inp('date', '', { type: 'date', onchange: e => { c.date = e.target.value; drawPrev(); } })),
+      field('Lieu', inp('lieu', 'Ville, salle…')),
+      field('Code du billet', inp('code', 'Pour le code-barres', { autocapitalize: 'characters' })));
+  }
+
+  const body = h('div', null,
+    prev,
+    h('h4', null, 'Apparence'),
+    seg([['design', 'Design'], ['photo', 'Photo'], ['couleur', 'Couleur']], look, setLook),
+    lookBox,
+    h('h4', null, 'Informations'),
+    infos,
+    c.type !== 'bancaire' ? h('div', null, h('h4', null, 'Notes'), h('div', { class: 'group' }, h('div', { class: 'field' },
+      h('input', { value: c.notes || '', placeholder: 'Facultatif', style: { textAlign: 'left' }, oninput: e => { c.notes = e.target.value; } })))) : null);
+
+  const done = () => {
+    if (!c.nom?.trim()) c.nom = c.type === 'bancaire' ? 'Ma carte' : TYPES[c.type];
+    c.nom = c.nom.trim();
+    if (look === 'photo' && !c.image) { alert('Choisis une photo, ou prends un design ou une couleur.'); return; }
+    if (existing) {
+      const i = state.cartes.findIndex(x => x.id === c.id);
+      delete c.exemple;
+      state.cartes[i] = c;
+    } else {
+      state.cartes.unshift(c);
+    }
+    save();
+    sh.close();
+    const wasOpen = mode === 'detail';
+    renderStack();
+    if (existing && wasOpen) { buildDetail(); layout(); }
+    else if (!existing) { closeCard(); $('#scroller').scrollTo({ top: 0, behavior: 'smooth' }); }
+  };
+
+  if (!sh) sh = sheet({ title: '', body: h('div') });
+  sh.set(existing ? 'Modifier la carte' : TYPES[c.type], body);
+  // bouton OK
+  const nav = sh.el.querySelector('.nav');
+  const ok = h('button', { class: 'r', onclick: done }, existing ? 'OK' : 'Ajouter');
+  nav.lastChild.replaceWith(ok);
+  drawLook(); drawPrev();
+}
+
+/* Photo → recadrée au format carte, compressée en JPEG */
+function pickPhoto(cb) {
+  const input = $('#filePhoto');
+  input.value = '';
+  input.onchange = () => {
+    const file = input.files[0];
+    if (!file) return;
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const W = 1012, H = 638;
+      const cv = h('canvas', { width: W, height: H });
+      const ctx = cv.getContext('2d');
+      const r = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+      const w = img.naturalWidth * r, hh = img.naturalHeight * r;
+      ctx.drawImage(img, (W - w) / 2, (H - hh) / 2, w, hh);
+      URL.revokeObjectURL(url);
+      cb(cv.toDataURL('image/jpeg', .86));
+    };
+    img.onerror = () => alert("Cette image n'a pas pu être ouverte.");
+    img.src = url;
+  };
+  input.click();
+}
+
+/* ---------- Transactions ---------- */
+function editTx(card, existing) {
+  const t = existing ? { ...existing } : { id: uid(), nom: '', montant: null, date: isoDay(0), detail: '' };
+  let sens = (t.montant ?? 0) < 0 ? 'in' : 'out';
+  const montant = h('input', { value: t.montant != null ? String(Math.abs(t.montant)).replace('.', ',') : '', placeholder: '0,00 €', inputMode: 'decimal' });
+  const nom = h('input', { value: t.nom, placeholder: 'Commerçant' });
+  const detail = h('input', { value: t.detail || '', placeholder: 'Facultatif' });
+  const date = h('input', { type: 'date', value: t.date || isoDay(0) });
+  const body = h('div', null,
+    seg([['out', 'Dépense'], ['in', 'Remboursement']], sens, v => { sens = v; }),
+    h('div', { class: 'group' }, field('Nom', nom), field('Montant', montant), field('Description', detail), field('Date', date)),
+    existing ? h('div', { class: 'group' }, h('button', { class: 'row red center', onclick: () => actionSheet('Supprimer cette transaction ?', [{
+      label: 'Supprimer', cls: 'red', run: () => { card.tx = card.tx.filter(x => x.id !== t.id); save(); sh.close(); buildDetail(); },
+    }]) }, 'Supprimer la transaction')) : null);
+  const sh = sheet({
+    title: existing ? 'Transaction' : 'Nouvelle transaction', right: existing ? 'OK' : 'Ajouter', body,
+    onRight: () => {
+      const m = parseNum(montant.value);
+      if (m == null) { montant.focus(); return; }
+      Object.assign(t, { nom: nom.value.trim() || 'Transaction', montant: sens === 'in' ? -Math.abs(m) : Math.abs(m), detail: detail.value.trim(), date: date.value || isoDay(0) });
+      card.tx ||= [];
+      const i = card.tx.findIndex(x => x.id === t.id);
+      if (i >= 0) card.tx[i] = t; else card.tx.push(t);
+      save(); sh.close(); buildDetail();
+    },
+  });
+  if (!existing) setTimeout(() => nom.focus(), 450);
+}
+
+/* ---------- Menu « ••• » d'une carte ---------- */
+function cardMenu() {
+  const c = byId(selId);
+  if (!c) return;
+  const info = (k, v) => v ? h('div', { class: 'row' }, h('div', { class: 'grow' }, k), h('div', { class: 'val' }, v)) : null;
+  const sh = sheet({ title: 'Détails de la carte', left: 'Fermer' });
+  sh.set(null, h('div', null,
+    h('div', { class: 'preview' }, cardEl(c)),
+    h('div', { class: 'group' },
+      info('Nom', c.nom), info('Type', c.type === 'bancaire' ? `${TYPES.bancaire} · ${c.sous || ''}` : TYPES[c.type]),
+      info('Numéro', c.last4 && '•••• ' + c.last4), info('Code', c.code), info('Lieu', c.lieu), info('Date', c.date && longDate(c.date))),
+    h('div', { class: 'group' },
+      h('button', { class: 'row blue', onclick: () => cardForm(c.type, c, sh) }, 'Modifier la carte'),
+      c.type === 'bancaire' ? h('button', { class: 'row blue', onclick: () => { sh.close(); setTimeout(() => editTx(c), 300); } }, 'Ajouter une transaction') : null,
+      h('button', { class: 'row blue', onclick: () => { moveFirst(c.id); sh.close(); } }, 'Placer en premier')),
+    h('div', { class: 'group' },
+      h('button', { class: 'row red', onclick: () => actionSheet(`« ${c.nom} » sera supprimée de cet appareil.`, [{
+        label: 'Supprimer la carte', cls: 'red', run: () => { sh.close(); deleteCard(c.id); },
+      }]) }, 'Supprimer la carte'))));
+}
+function moveFirst(id) {
+  const c = byId(id);
+  state.cartes = [c, ...state.cartes.filter(x => x.id !== id)];
+  save();
+  layout();
+}
+function deleteCard(id) {
+  closeCard();
+  const s = slots.get(id);
+  if (s) { s.style.opacity = 0; s.style.transform += ' scale(.9)'; }
+  setTimeout(() => { state.cartes = state.cartes.filter(c => c.id !== id); save(); renderStack(); }, 350);
+}
+
+/* ---------- Menu « ••• » de l'accueil ---------- */
+function homeMenu() {
+  const actions = [];
+  if (state.cartes.some(c => c.exemple)) actions.push({ label: 'Supprimer les cartes d’exemple', cls: 'red', run: () => { state.cartes = state.cartes.filter(c => !c.exemple); save(); renderStack(); } });
+  actions.push({ label: 'Exporter une sauvegarde', run: exportData });
+  actions.push({ label: 'Importer une sauvegarde', run: () => $('#fileImport').click() });
+  actionSheet('Astuce : appui long sur une carte pour la déplacer.', actions);
+}
+async function exportData() {
+  const json = JSON.stringify({ app: 'wallet', version: 1, date: new Date().toISOString(), ...state });
+  const file = new File([json], `wallet-sauvegarde-${isoDay(0)}.json`, { type: 'application/json' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'Sauvegarde Wallet' }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = h('a', { href: URL.createObjectURL(file), download: file.name });
+  document.body.append(a); a.click(); a.remove();
+}
+$('#fileImport').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (!Array.isArray(data.cartes)) throw new Error('format');
+    actionSheet(`${data.cartes.length} carte(s) dans cette sauvegarde.`, [
+      { label: 'Ajouter à mes cartes', cls: 'bold', run: () => { const have = new Set(state.cartes.map(c => c.id)); state.cartes.push(...data.cartes.filter(c => !have.has(c.id))); save(); renderStack(); } },
+      { label: 'Remplacer mes cartes', cls: 'red', run: () => { state.cartes = data.cartes; save(); closeCard(); renderStack(); } },
+    ]);
+  } catch { alert("Ce fichier n'est pas une sauvegarde Wallet."); }
+});
+
+/* ---------- Bandeau « ajouter à l'écran d'accueil » ---------- */
+function installHint() {
+  const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (standalone || !ios || localStorage.getItem('hint-vu')) return;
+  $('#hint').hidden = false;
+  $('#hintX').onclick = () => { $('#hint').hidden = true; localStorage.setItem('hint-vu', '1'); };
+}
+
+/* ---------- Démarrage ---------- */
+async function start() {
+  $('#btnAdd').innerHTML = ICON.plus;
+  $('#btnMenu').innerHTML = ICON.dots;
+  $('#btnCardMenu').innerHTML = ICON.dots;
+  document.querySelector('.share-ic').innerHTML = ICON.share;
+  $('#btnAdd').onclick = addCard;
+  $('#btnAddEmpty').onclick = addCard;
+  $('#btnMenu').onclick = homeMenu;
+  $('#btnDone').onclick = closeCard;
+  $('#btnCardMenu').onclick = cardMenu;
+
+  measure();
+  try {
+    const saved = await DB.get('state');
+    state = saved && Array.isArray(saved.cartes) ? saved : { cartes: seed() };
+    if (!saved) save();
+  } catch {
+    state = { cartes: seed() };
+  }
+  renderStack();
+  installHint();
+  navigator.storage?.persist?.();
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+let rz;
+addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { measure(); layout(); }, 60); });
+start();

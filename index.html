@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Wallet</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Wallet">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="scroller">
+  <header class="top">
+    <h1>Wallet</h1>
+    <div class="actions">
+      <button class="circle" id="btnAdd" aria-label="Ajouter une carte"></button>
+      <button class="circle" id="btnMenu" aria-label="Plus d'options"></button>
+    </div>
+  </header>
+  <div class="stack" id="stack"></div>
+  <div class="empty" id="empty" hidden>
+    <div class="empty-card"></div>
+    <h2>Aucune carte</h2>
+    <p>Ajoute ta première carte avec le bouton +.</p>
+    <button class="pill blue" id="btnAddEmpty">Ajouter une carte</button>
+  </div>
+  <div class="foot"></div>
+</div>
+
+<div id="dtop">
+  <button class="circle" id="btnCardMenu" aria-label="Détails de la carte"></button>
+  <button class="pill" id="btnDone">Terminé</button>
+</div>
+<div id="detail"><div class="inner" id="detailInner"></div></div>
+
+<div id="hint" hidden>
+  <div class="hint-ic"></div>
+  <div class="hint-txt">Installe Wallet : touche <b>Partager</b> <span class="share-ic"></span> puis <b>Sur l'écran d'accueil</b>.</div>
+  <button class="hint-x" id="hintX" aria-label="Fermer">✕</button>
+</div>
+
+<div id="probe" style="position:fixed;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)"></div>
+<input type="file" id="filePhoto" accept="image/*" hidden>
+<input type="file" id="fileImport" accept="application/json,.json" hidden>
+<script src="app.js"></script>
+</body>
+</html>
