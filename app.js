@@ -614,7 +614,7 @@ function catalogSheet() {
   };
   const tile = ([id, nom, , img, taille]) => {
     if (!OFFRE.owns(id)) {
-      return h('button', { type: 'button', class: 'cat-tile locked', 'aria-label': nom + ' (verrouillée)', onclick: () => upgradeSheet(id) },
+      return h('button', { type: 'button', class: 'cat-tile locked', 'aria-label': nom + ' (verrouillée)', onclick: () => (ON_SITE && !localStorage.getItem('compte') ? loginSheet() : upgradeSheet(id)) },
         lazyBg(h('div', { class: 'cat-img' }), img, taille),
         h('div', { class: 'cat-badge', html: ICON.lock }),
         h('div', { class: 'cat-name' }, nom));
@@ -630,7 +630,10 @@ function catalogSheet() {
     tiles.clear();
     const mine = OFFRE.complete ? [] : CATALOGUE.filter(x => OFFRE.owns(x[0]));
     sh.set(null, h('div', null,
-      OFFRE.complete ? null : [
+      OFFRE.complete ? null : ON_SITE && !localStorage.getItem('compte') ? [
+        h('h4', null, 'Ma collection'),
+        h('div', { class: 'group', style: { marginBottom: '26px' } }, h('button', { class: 'row blue center', onclick: () => loginSheet() }, 'Se connecter pour retrouver mes cartes')),
+      ] : [
         h('h4', null, 'Ma collection'),
         h('div', { class: 'catalog' }, mine.map(tile),
           h('button', { type: 'button', class: 'cat-tile', onclick: () => upgradeSheet() },
@@ -919,8 +922,12 @@ function deleteCard(id) {
    Liens de test : ?offre=complete  ou  ?offre=carte&carte=<id du site>
    Plus tard, l'offre viendra des achats Basecarte (Stripe) au lieu de l'adresse. */
 const PRIX = { carte: '4,99 €', tout: '9,99 €' };
+// Sur basecarte.com/wallet (balise <base href="/wallet/"> ajoutée à la mise en ligne) : vrais achats Stripe.
+// Ailleurs (GitHub Pages, tests) : démo sans paiement.
+const ON_SITE = !!document.querySelector('base[href="/wallet/"]');
+const SANS_OFFRE = ON_SITE ? { type: 'cartes', cartes: [] } : { type: 'complete' };
 const OFFRE = {
-  get() { try { return JSON.parse(localStorage.getItem('offre')) || { type: 'complete' }; } catch { return { type: 'complete' }; } },
+  get() { try { return JSON.parse(localStorage.getItem('offre')) || SANS_OFFRE; } catch { return SANS_OFFRE; } },
   set(o) { localStorage.setItem('offre', JSON.stringify(o)); catRedraw?.(); },
   get complete() { return this.get().type === 'complete'; },
   owns(id) { const o = this.get(); return o.type === 'complete' || (o.cartes || []).includes(id); },
@@ -946,6 +953,11 @@ function offreFromUrl() {
   history.replaceState(null, '', location.pathname);
 }
 function unlock(id) {
+  if (ON_SITE) {
+    if (!localStorage.getItem('compte')) return loginSheet();
+    location.href = '/compte/upgrade?depuis=wallet&to=' + (id ? 'carte&design=' + encodeURIComponent(id) : 'pack');
+    return;
+  }
   const o = OFFRE.get();
   if (id) {
     if (!state.cartes.some(c => c.catalogue === id)) { state.cartes.unshift(cardFromCatalog(id)); save(); renderStack(); }
@@ -967,7 +979,9 @@ function upgradeSheet(id) {
     option('Toute la collection', `Les ${CATALOGUE.length} cartes Basecarte, et toutes les prochaines`, PRIX.tout, true, () => { sh.close(); unlock(); }),
     e ? option('Seulement cette carte', e[1], PRIX.carte, false, () => { sh.close(); unlock(id); })
       : option('Une carte au choix', 'Touche une carte grisée dans le catalogue', PRIX.carte, false, () => { sh.close(); setTimeout(catalogSheet, 320); }),
-    h('p', { class: 'note', style: { textAlign: 'center', marginTop: '18px' } }, 'Démo : aucun paiement n’est demandé.')));
+    h('p', { class: 'note', style: { textAlign: 'center', marginTop: '18px' } }, ON_SITE
+      ? 'Paiement sécurisé par Stripe. Tes cartes se débloquent dès le paiement validé.'
+      : 'Démo : aucun paiement n’est demandé.')));
 }
 
 /* ---------- Recherche (loupe) ---------- */
@@ -999,6 +1013,110 @@ function searchSheet() {
   setTimeout(() => input.focus(), 350);
 }
 
+/* ---------- Site Basecarte : compte et achats (Stripe) ---------- */
+const deviceId = () => localStorage.getItem('appareil') || (localStorage.setItem('appareil', uid() + uid()), localStorage.getItem('appareil'));
+let lastSync = 0;
+async function syncDroits({ apresPaiement = false, essai = 0 } = {}) {
+  if (!ON_SITE) return;
+  lastSync = Date.now();
+  let d;
+  try { d = await (await fetch('/compte/droits', { cache: 'no-store', credentials: 'same-origin' })).json(); } catch { return; } // hors ligne : on garde le dernier état
+  if (!d || d.erreur) return;
+  if (!d.connecte) {
+    if (localStorage.getItem('compte')) { localStorage.removeItem('compte'); OFFRE.set(SANS_OFFRE); }
+    drawEmpty();
+    return;
+  }
+  const avant = OFFRE.get();
+  const offre = { type: d.toutes ? 'complete' : 'cartes', cartes: d.cartes || [] };
+  const premier = localStorage.getItem('compte') !== d.email;
+  localStorage.setItem('compte', d.email);
+  OFFRE.set(offre);
+  if (premier) {
+    // Première ouverture pour ce client : son Wallet contient la carte qu'il a achetée (et personnalisée)
+    const ids = d.toutes ? [d.derniere || offre.cartes[0] || CATALOGUE[0][0]] : offre.cartes;
+    state.cartes = ids.filter(catEntry).map(cardFromCatalog);
+    save(); renderStack();
+    return;
+  }
+  // Après un paiement : les cartes débloquées s'ajoutent au Wallet
+  const nouvelles = offre.type === 'cartes' ? offre.cartes.filter(id => !(avant.cartes || []).includes(id)) : [];
+  for (const id of nouvelles) if (catEntry(id) && !state.cartes.some(c => c.catalogue === id)) state.cartes.unshift(cardFromCatalog(id));
+  if (nouvelles.length) { save(); renderStack(); }
+  drawEmpty();
+  if (!apresPaiement) return;
+  if (offre.type === 'complete' && avant.type !== 'complete') toast('Toute la collection est débloquée');
+  else if (nouvelles.length) toast(nouvelles.length > 1 ? 'Cartes débloquées' : 'Carte débloquée');
+  else if (essai < 3) setTimeout(() => syncDroits({ apresPaiement, essai: essai + 1 }), 2500); // Stripe peut mettre quelques secondes
+}
+// Paramètres de retour : ?maj=1 (après paiement), ?carte=<id>, ?connexion=1
+async function siteParams() {
+  const q = new URLSearchParams(location.search);
+  if ([...q.keys()].length) history.replaceState(null, '', location.pathname);
+  await syncDroits({ apresPaiement: q.has('maj') });
+  const id = q.get('carte');
+  if (id && OFFRE.owns(id) && catEntry(id) && !state.cartes.some(c => c.catalogue === id)) {
+    state.cartes.unshift(cardFromCatalog(id)); save(); renderStack();
+  }
+  if (q.has('connexion') && !localStorage.getItem('compte')) loginSheet();
+}
+function drawEmpty() {
+  const out = ON_SITE && !localStorage.getItem('compte');
+  $('#empty h2').textContent = out ? 'Bienvenue' : 'Aucune carte';
+  $('#empty p').textContent = out ? 'Connecte-toi avec l’adresse e-mail de ton achat Basecarte pour retrouver tes cartes.' : 'Ajoute ta première carte avec le bouton +.';
+  $('#btnAddEmpty').textContent = out ? 'Se connecter' : 'Ajouter une carte';
+}
+function loginSheet() {
+  const sh = sheet({ title: 'Connexion', left: 'Annuler' });
+  const ERR = {
+    'email-invalide': 'Cette adresse e-mail ne semble pas valide.',
+    'email-off': 'La connexion par code arrive bientôt. En attendant : ouvre basecarte.com/wallet dans Safari, sur le téléphone de ton achat, puis ajoute-la à l’écran d’accueil.',
+    'code-invalide': 'Code incorrect. Vérifie l’e-mail reçu.',
+    'trop-essais': 'Trop d’essais. Réessaie dans 15 minutes.',
+    'aucun-achat': 'Aucun achat n’est lié à cette adresse.',
+    'trop-appareils': 'Ce compte est déjà connecté sur trop d’appareils.',
+    reseau: 'Pas de connexion internet.',
+    technique: 'Petit souci technique, réessaie dans un instant.',
+  };
+  const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' })
+    .then(r => r.json()).catch(() => ({ ok: false, error: 'reseau' }));
+  const email = h('input', { type: 'email', placeholder: 'adresse@email.com', autocomplete: 'email', inputMode: 'email', autocapitalize: 'off', spellcheck: false });
+  const code = h('input', { placeholder: '6 chiffres', inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 6 });
+  const codeBox = h('div', { class: 'group', hidden: true }, field('Code', code));
+  const msg = h('p', { class: 'note' }, 'L’adresse e-mail utilisée pour ton achat sur basecarte.com. Tu reçois un code à 6 chiffres.');
+  const btn = h('button', { class: 'row blue center' }, 'Recevoir le code');
+  let etape = 'email';
+  const fini = async () => { sh.close(); await syncDroits(); toast('Connecté'); };
+  btn.addEventListener('click', async () => {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    if (etape === 'email') {
+      const r = await post('/compte/code', { email: email.value.trim() });
+      if (r.ok && r.admin) return fini();
+      if (!r.ok) { msg.textContent = ERR[r.error] || ERR.technique; btn.disabled = false; return; }
+      etape = 'code';
+      codeBox.hidden = false; email.disabled = true;
+      btn.textContent = 'Se connecter';
+      msg.textContent = 'Si cette adresse a un achat Basecarte, un code vient de t’être envoyé par e-mail.';
+      setTimeout(() => code.focus(), 50);
+    } else {
+      const r = await post('/compte/verifier', { email: email.value.trim(), code: code.value.replace(/\D/g, ''), device: deviceId() });
+      if (r.ok) return fini();
+      msg.textContent = ERR[r.error] || ERR.technique;
+    }
+    btn.disabled = false;
+  });
+  sh.set(null, h('div', null, h('div', { class: 'group' }, field('E-mail', email)), codeBox, msg, h('div', { class: 'group', style: { marginTop: '14px' } }, btn)));
+  setTimeout(() => email.focus(), 350);
+}
+async function logout() {
+  try { await fetch('/compte/deconnexion', { redirect: 'manual', credentials: 'same-origin', cache: 'no-store' }); } catch {}
+  localStorage.removeItem('compte');
+  OFFRE.set(SANS_OFFRE);
+  state.cartes = []; save(); renderStack(); drawEmpty();
+  toast('Déconnecté');
+}
+
 /* ---------- Mise à jour automatique ----------
    À chaque ouverture et à chaque retour au premier plan, l'app regarde si une nouvelle
    version est en ligne. Si oui, elle se recharge toute seule (après la fermeture d'une
@@ -1015,7 +1133,8 @@ function autoUpdate() {
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) reloadWhenFree(); });
   // une feuille vient de se fermer : on applique la mise à jour en attente
   new MutationObserver(() => { if (pending && !busy()) location.reload(); }).observe(document.body, { childList: true });
-  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+  const [swUrl, swOpts] = ON_SITE ? ['/wallet-sw.js', { scope: '/wallet', updateViaCache: 'none' }] : ['sw.js', { updateViaCache: 'none' }];
+  navigator.serviceWorker.register(swUrl, swOpts).then(reg => {
     const check = () => reg.update().catch(() => {});
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
     window.addEventListener('focus', check);
@@ -1025,13 +1144,16 @@ function autoUpdate() {
 
 /* ---------- Menu « ••• » de l'accueil ---------- */
 function homeMenu() {
-  actionSheet('Astuce : appui long sur une carte pour la déplacer.', [
+  const compte = localStorage.getItem('compte');
+  actionSheet(ON_SITE && compte ? `Connecté : ${compte}` : 'Astuce : appui long sur une carte pour la déplacer.', [
+    ON_SITE && !compte ? { label: 'Se connecter', cls: 'bold', run: loginSheet } : null,
     { label: 'Personnaliser le solde', run: () => pickCard('Solde', editSolde) },
     { label: 'Personnaliser l’historique', run: () => pickCard('Historique', historySheet) },
     FACE.off
       ? { label: 'Activer Face ID', cls: 'bold', run: () => { localStorage.removeItem('faceid-off'); toast('Face ID activé'); } }
       : { label: 'Désactiver Face ID', cls: 'red', run: () => { localStorage.setItem('faceid-off', '1'); toast('Face ID désactivé'); } },
-  ]);
+    ON_SITE && compte ? { label: 'Se déconnecter', cls: 'red', run: logout } : null,
+  ].filter(Boolean));
 }
 
 // Choisir une carte (depuis l'accueil) avant de modifier son solde ou son historique
@@ -1082,15 +1204,22 @@ async function start() {
   measure();
   try {
     const saved = await DB.get('state');
-    state = saved && Array.isArray(saved.cartes) ? saved : { cartes: seed() };
+    state = saved && Array.isArray(saved.cartes) ? saved : { cartes: ON_SITE ? [] : seed() };
     migrate();
     save();
   } catch {
     state = { cartes: seed() };
   }
   applyCatalog({ cartes: CATALOGUE, collections: COLLECTIONS });
-  offreFromUrl();
+  if (!ON_SITE) offreFromUrl();
   renderStack();
+  drawEmpty();
+  if (ON_SITE) {
+    $('#btnAddEmpty').onclick = () => (localStorage.getItem('compte') ? catalogSheet() : loginSheet());
+    siteParams();
+    // Retour dans l'app : on relit les achats (au plus toutes les 30 s)
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastSync > 30000) syncDroits(); });
+  }
   loadCatalog();
   installHint();
   navigator.storage?.persist?.();

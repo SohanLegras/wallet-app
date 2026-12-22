@@ -1,9 +1,13 @@
 // Mode hors ligne + mises à jour immédiates.
 // Change VERSION à chaque mise à jour.
-const VERSION = 'wallet-v13';
+const VERSION = 'wallet-v14';
 const IMG = 'wallet-images'; // visuels des cartes venant de basecarte.com
-const ASSETS = ['./', './index.html', './style.css', './app.js', './catalogue.js', './lib/lottie_light.min.js', './lib/faceid.json', './manifest.webmanifest',
-  './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
+// Portée : '/wallet-app/' sur GitHub Pages, '/wallet' sur basecarte.com (fichiers dans /wallet/)
+const SCOPE = new URL(self.registration.scope).pathname;
+const ROOT = SCOPE.endsWith('/') ? SCOPE : SCOPE + '/';
+const FILES = ['index.html', 'style.css', 'app.js', 'catalogue.js', 'lib/lottie_light.min.js', 'lib/faceid.json', 'manifest.webmanifest',
+  'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+const ASSETS = [SCOPE, ...FILES.map(f => ROOT + f)];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
@@ -32,6 +36,8 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (url.origin !== location.origin) return;
+  // Seulement les fichiers de l'app : le reste du site (/compte/…, paiement) passe sans cache
+  if (url.pathname !== SCOPE && !url.pathname.startsWith(ROOT)) return;
 
   // Fichiers de l'app : toujours la dernière version, le cache sert seulement hors ligne.
   // cache: 'no-cache' : on redemande toujours au serveur s'il y a plus récent (pas de copie vieille de 10 min).
