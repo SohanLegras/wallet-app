@@ -1,6 +1,6 @@
 // Mode hors ligne + mises à jour immédiates.
 // Change VERSION à chaque mise à jour.
-const VERSION = 'wallet-v7';
+const VERSION = 'wallet-v8';
 const IMG = 'wallet-images'; // visuels des cartes venant de basecarte.com
 const ASSETS = ['./', './index.html', './style.css', './app.js', './catalogue.js', './lib/lottie_light.min.js', './lib/faceid.json', './manifest.webmanifest',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
@@ -34,7 +34,8 @@ self.addEventListener('fetch', e => {
   if (url.origin !== location.origin) return;
 
   // Fichiers de l'app : toujours la dernière version, le cache sert seulement hors ligne.
-  e.respondWith(fetch(req).then(res => {
+  // cache: 'no-cache' : on redemande toujours au serveur s'il y a plus récent (pas de copie vieille de 10 min).
+  e.respondWith(fetch(new Request(url.href, { cache: 'no-cache', credentials: 'same-origin' })).then(res => {
     if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
     return res;
   }).catch(() => caches.match(req, { ignoreSearch: true })));

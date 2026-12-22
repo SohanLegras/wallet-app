@@ -572,16 +572,14 @@ function migrate() {
 
 /* ---------- Catalogue Basecarte (bouton +) ---------- */
 function catalogSheet() {
-  const sh = sheet({ title: 'Cartes Basecarte', left: 'Fermer', right: 'OK', onRight: () => sh.close() });
+  const sh = sheet({ title: 'Cartes Basecarte', left: '', right: 'OK', onRight: () => sh.close() });
   const has = id => state.cartes.some(c => c.catalogue === id);
   const tiles = new Map();
   const refresh = () => tiles.forEach((t, id) => t.classList.toggle('on', has(id)));
   const toggle = (id, nom) => {
     if (has(id)) {
       const c = state.cartes.find(x => x.catalogue === id);
-      const remove = () => { state.cartes = state.cartes.filter(x => x !== c); save(); renderStack(); refresh(); };
-      if (c.tx?.length) actionSheet(`« ${c.nom} » contient des transactions. La retirer quand même ?`, [{ label: 'Retirer la carte', cls: 'red', run: remove }]);
-      else remove();
+      state.cartes = state.cartes.filter(x => x !== c); save(); renderStack(); refresh();
     } else {
       const e = catEntry(id);
       state.cartes.unshift({ id: uid(), type: 'bancaire', nom, sous: 'Débit', image: e[3], taille: e[4], catalogue: id, tx: [] });
@@ -589,7 +587,6 @@ function catalogSheet() {
     }
   };
   sh.set(null, h('div', null,
-    h('p', { class: 'note', style: { margin: '0 4px 16px' } }, 'Touche une carte pour l’ajouter à Wallet, touche-la encore pour la retirer.'),
     COLLECTIONS.map(([cat, titre]) => [
       h('h4', null, titre),
       h('div', { class: 'catalog' }, CATALOGUE.filter(x => x[2] === cat).map(([id, nom, , img, taille]) => {
@@ -600,11 +597,7 @@ function catalogSheet() {
         tiles.set(id, t);
         return t;
       })),
-    ]),
-    h('h4', null, 'Autre chose'),
-    h('div', { class: 'group' }, h('button', { class: 'row tap', onclick: () => { sh.close(); setTimeout(addCard, 300); } },
-      h('div', { class: 'grow' }, h('div', { class: 't1' }, 'Autre carte'), h('div', { class: 't2' }, 'Ta photo, une couleur, une carte de fidélité, un billet…')),
-      h('div', { class: 'chev' }, '›')))));
+    ])));
   refresh();
 }
 
@@ -870,9 +863,7 @@ function cardMenu() {
       h('button', { class: 'row blue', onclick: () => cardForm(c.type, c, sh) }, 'Modifier la carte (nom, chiffres, design)'),
       h('button', { class: 'row blue', onclick: () => { moveFirst(c.id); sh.close(); } }, 'Placer en premier')),
     h('div', { class: 'group' },
-      h('button', { class: 'row red', onclick: () => actionSheet(`« ${c.nom} » sera retirée de Wallet.`, [{
-        label: 'Retirer la carte', cls: 'red', run: () => { sh.close(); deleteCard(c.id); },
-      }]) }, 'Retirer de Wallet'))));
+      h('button', { class: 'row red', onclick: () => { sh.close(); deleteCard(c.id); } }, 'Retirer de Wallet'))));
 }
 function moveFirst(id) {
   const c = byId(id);
@@ -885,6 +876,30 @@ function deleteCard(id) {
   const s = slots.get(id);
   if (s) { s.style.opacity = 0; s.style.transform += ' scale(.9)'; }
   setTimeout(() => { state.cartes = state.cartes.filter(c => c.id !== id); save(); renderStack(); }, 350);
+}
+
+/* ---------- Mise à jour automatique ----------
+   À chaque ouverture et à chaque retour au premier plan, l'app regarde si une nouvelle
+   version est en ligne. Si oui, elle se recharge toute seule (après la fermeture d'une
+   feuille en cours d'édition, pour ne rien perdre). */
+function autoUpdate() {
+  if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+  const hadController = !!navigator.serviceWorker.controller;
+  let pending = false;
+  const busy = () => document.querySelector('.sheet, .aslayer') || locked;
+  const reloadWhenFree = () => {
+    if (!busy()) return location.reload();
+    pending = true;
+  };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) reloadWhenFree(); });
+  // une feuille vient de se fermer : on applique la mise à jour en attente
+  new MutationObserver(() => { if (pending && !busy()) location.reload(); }).observe(document.body, { childList: true });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+    const check = () => reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+    window.addEventListener('focus', check);
+    setInterval(check, 5 * 60 * 1000);
+  }).catch(() => {});
 }
 
 /* ---------- Menu « ••• » de l'accueil ---------- */
@@ -955,7 +970,7 @@ async function start() {
   loadCatalog();
   installHint();
   navigator.storage?.persist?.();
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  autoUpdate();
 }
 let rz;
 addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { measure(); layout(); }, 60); });
