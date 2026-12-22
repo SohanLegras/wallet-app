@@ -1438,7 +1438,7 @@ function pickCard(titre, cb, toutes = false) {
   const cards = state.cartes.filter(c => toutes || c.type === 'bancaire');
   if (!cards.length) return toast('Ajoute d’abord une carte avec le bouton +');
   if (cards.length === 1) return cb(cards[0]);
-  const sh = sheet({ title: titre, left: 'Annuler' });
+  const sh = sheet({ title: titre.length > 14 ? 'Historique' : titre, left: 'Annuler' }); // titre court : ne touche pas « Annuler »
   sh.set(null, h('div', null,
     h('h4', null, 'Choisis la carte'),
     h('div', { class: 'group' }, cards.map(c => {
@@ -1454,8 +1454,11 @@ function pickCard(titre, cb, toutes = false) {
 /* ---------- Bandeau « ajouter à l'écran d'accueil » ---------- */
 function installHint() {
   const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  if (standalone || !ios || localStorage.getItem('hint-vu')) return;
+  const android = /Android/.test(navigator.userAgent);
+  const ios = !android && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+  if (standalone || !(ios || android) || localStorage.getItem('hint-vu')) return;
+  // Android (Chrome) : le menu ⋮, pas le bouton Partager de Safari
+  if (android) $('.hint-txt').innerHTML = 'Installe Wallet : touche le menu <b>⋮</b> de Chrome puis <b>Ajouter à l’écran d’accueil</b>.';
   $('#hint').hidden = false;
   $('#hintX').onclick = () => { $('#hint').hidden = true; localStorage.setItem('hint-vu', '1'); };
 }
