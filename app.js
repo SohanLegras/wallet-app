@@ -208,7 +208,7 @@ function layout() {
   }
   // Mode détail : la carte choisie en haut, les autres rangées en bas de l'écran.
   const base = stackEl.getBoundingClientRect().top;
-  const topY = ST + 72; // 24 pt d'air sous les boutons, comme dans l'app Cartes
+  const topY = Math.max(ST + 20, 15) + 67; // sous les boutons (placés 20 pt sous la barre d'état), 24 pt d'air comme dans l'app Cartes
   const botY = innerHeight - SB - 58;
   let j = 0;
   list.forEach(c => {
@@ -288,11 +288,14 @@ const FACE_SPEED = 1.2;
 const FACE_K = 140 / 289; // carré de 140 pt
 function placeFace() {
   const el = $('#faceLottie');
-  const island = ST >= 51 || /[?&]ile\b/.test(location.search);
+  // iOS floute la zone de la Dynamic Island au-dessus des pages web : on ne s'y colle plus (sauf ?ile pour tester).
+  // iPhone récent : le carré Face ID net, juste sous les boutons, par-dessus la carte qui s'ouvre. Sinon : au centre.
+  const island = /[?&]ile\b/.test(location.search);
   el.style.width = 440 * FACE_K + 'px';
   el.style.height = 370 * FACE_K + 'px';
   el.style.left = (innerWidth / 2 - 219.5 * FACE_K) + 'px';
-  el.style.top = (island ? Math.max(ST - 48, 11) - 39.5 * FACE_K : innerHeight / 2 - 184.5 * FACE_K) + 'px';
+  const centreY = ST >= 51 ? Math.max(ST + 20, 15) + 58 + 70 : innerHeight / 2; // centre du carré de 140 pt
+  el.style.top = (island ? Math.max(ST - 48, 11) - 39.5 * FACE_K : centreY - 184.5 * FACE_K) + 'px';
   return island;
 }
 function faceAnim(done) {
