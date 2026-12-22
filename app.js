@@ -208,11 +208,13 @@ function layout() {
   }
   // Mode détail : la carte choisie en haut, les autres rangées en bas de l'écran.
   const base = stackEl.getBoundingClientRect().top;
-  // Carte ouverte : seule, au milieu de l'espace libre (Face ID et la coche s'affichent au-dessus, puis disparaissent)
+  // Carte ouverte : pendant Face ID, au milieu (Face ID et la coche au-dessus) ; une fois validée, elle remonte en haut
+  // et son historique s'affiche dessous (s'il y en a un).
   const botY = innerHeight - SB - 58;
   const haut = Math.max(ST + 20, 15);
-  const topY = Math.round((haut + (list.length > 1 ? botY : innerHeight - SB)) / 2 - CH / 2 + 10);
-  DETAIL_TOP = topY;
+  const milieu = Math.round((haut + (list.length > 1 ? botY : innerHeight - SB)) / 2 - CH / 2 + 10);
+  const topY = locked ? milieu : haut + 6;
+  DETAIL_TOP = milieu;
   let j = 0;
   list.forEach(c => {
     const s = slots.get(c.id);
@@ -275,7 +277,7 @@ function tapCard(id) {
   locked = true;
   document.body.classList.add('locked');
   openCard(id);
-  faceAnim(() => { locked = false; document.body.classList.remove('locked'); });
+  faceAnim(() => { locked = false; document.body.classList.remove('locked'); if (selId === id) layout(); });
 }
 // Animation « Apple Face ID » de Mau Ali (LottieFiles, Lottie Simple License), lue avec lottie-web (MIT).
 let faceLottie = null;
@@ -399,7 +401,7 @@ addEventListener('pointerup', endGesture);
 // Carte ouverte : toucher n'importe où ailleurs la referme (comme le bouton « Terminé », qui n'existe plus)
 document.addEventListener('click', e => {
   if (mode !== 'detail' || locked) return;
-  if (e.target.closest('.slot, .sheet, .backdrop, .aslayer, .toast')) return;
+  if (e.target.closest('.slot, .sheet, .backdrop, .aslayer, .toast, #detail .group')) return;
   closeCard();
 });
 addEventListener('pointercancel', endGesture);
@@ -451,15 +453,12 @@ function buildDetail() {
   if (!c) return;
 
   if (c.type === 'bancaire') {
-    const solde = parseNum(c.solde);
-    if (!c.soldeCache) box.append(h('button', { class: 'group balance', onclick: () => editSolde(c) },
-      h('small', null, c.soldeTitre || 'Solde'),
-      solde != null ? h('b', null, euro.format(solde)) : h('span', { class: 'bal-hint' }, 'Créer un solde')));
-    box.append(h('div', { class: 'sec-h' }, h('h3', null, c.histTitre || 'Dernières transactions'),
-      h('button', { onclick: () => historySheet(c) }, 'Modifier')));
+    // Seulement l'historique, et seulement s'il existe (le solde se modifie depuis ••• de l'accueil)
     const list = sortTx(c.tx);
-    if (!list.length) box.append(h('div', { class: 'group' }, h('button', { class: 'row blue center', onclick: () => editTx(c) }, 'Créer un historique')));
-    else box.append(h('div', { class: 'group' }, list.map(t => txRow(t, () => editTx(c, t)))));
+    if (list.length) {
+      box.append(h('div', { class: 'sec-h' }, h('h3', null, c.histTitre || 'Dernières transactions')));
+      box.append(h('div', { class: 'group' }, list.map(t => txRow(t, () => editTx(c, t)))));
+    }
   } else {
     if (c.code) box.append(h('div', { class: 'barcode' }, h('div', { html: barcodeSVG(c.code) }), h('div', { class: 'code' }, c.code),
       h('div', { class: 'tip' }, "Monte la luminosité de l'écran pour le scanner.")));

@@ -163,7 +163,7 @@ body.detail .slot.sel { touch-action: none; }
   transition: opacity .25s;
 }
 /* Carte ouverte : plus de « Terminé » ni de ••• ni de solde/transactions : seulement la carte. On touche ailleurs pour refermer. */
-body.detail #dtop, body.detail #detail { display: none; }
+body.detail #dtop { display: none; }
 
 #detail {
   position: fixed; left: 0; right: 0; z-index: 40;
