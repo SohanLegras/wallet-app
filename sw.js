@@ -1,9 +1,9 @@
 // Mode hors ligne : l'app s'ouvre même sans réseau.
 // Change VERSION à chaque mise à jour pour forcer le rafraîchissement du cache.
-const VERSION = 'wallet-v2';
+const VERSION = 'wallet-v3';
 const DESIGNS = ['eliteorrose', 'eliteplatine', 'neonpalm', 'neonrose', 'neonsunset', 'rougeblanc',
   'rougediamant', 'rougesombre', 'wallacier', 'wallmarbre', 'wallnuit'];
-const ASSETS = ['./', './index.html', './style.css', './app.js', './manifest.webmanifest',
+const ASSETS = ['./', './index.html', './style.css', './app.js', './catalogue.js', './manifest.webmanifest',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png',
   ...DESIGNS.map(d => `./cartes/${d}.jpg`)];
 

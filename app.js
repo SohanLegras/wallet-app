@@ -5,12 +5,9 @@
    Données stockées sur l'appareil (IndexedDB), rien n'est envoyé.
    ========================================================= */
 
-const DESIGNS = [
-  ['neonsunset', 'Sunset'], ['neonpalm', 'Palmiers'], ['neonrose', 'Néon rose'],
-  ['wallnuit', 'Nuit'], ['wallmarbre', 'Marbre'], ['wallacier', 'Acier'],
-  ['eliteorrose', 'Or rose'], ['eliteplatine', 'Platine'],
-  ['rougeblanc', 'Rouge et blanc'], ['rougediamant', 'Diamant rouge'], ['rougesombre', 'Rouge sombre'],
-];
+// Le catalogue Basecarte vient de catalogue.js (CATALOGUE, COLLECTIONS)
+const DESIGNS = CATALOGUE.map(([id, nom]) => [id, nom]);
+const DEFAULT_IMG = `catalogue/${CATALOGUE[0][0]}.jpg`;
 const COLORS = ['#1c1c1e', '#3a3a3c', '#0a84ff', '#5e5ce6', '#bf5af2', '#ff375f',
   '#ff453a', '#ff9f0a', '#ffd60a', '#30d158', '#00c7be', '#64d2ff'];
 const TYPES = {
@@ -23,6 +20,8 @@ const ICON = {
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 4.5v15M4.5 12h15"/></svg>',
   dots: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.1"/><circle cx="12" cy="12" r="2.1"/><circle cx="19" cy="12" r="2.1"/></svg>',
   face: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 20v-8a6 6 0 0 1 6-6h8M44 6h8a6 6 0 0 1 6 6v8M58 44v8a6 6 0 0 1-6 6h-8M20 58h-8a6 6 0 0 1-6-6v-8"/><path d="M22 24v5M42 24v5M32 24v12a2 2 0 0 1-2 2h-1.5M23 44.5c5 4 13 4 18 0"/></svg>',
+  plusSm: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  checkSm: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   check: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="32" r="26" class="ring"/><path d="M20 33l8 8 16-17" class="ck"/></svg>',
   share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M8 11H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2"/></svg>',
 };
@@ -40,7 +39,7 @@ function h(tag, props, ...kids) {
     else if (k in el) el[k] = v;
     else el.setAttribute(k, v);
   }
-  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid instanceof Node ? kid : String(kid));
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid instanceof Node ? kid : String(kid));
   return el;
 }
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -505,6 +504,43 @@ function seg(options, value, onChange) {
   return el;
 }
 
+/* ---------- Catalogue Basecarte (bouton +) ---------- */
+function catalogSheet() {
+  const sh = sheet({ title: 'Cartes Basecarte', left: 'Fermer', right: 'OK', onRight: () => sh.close() });
+  const has = id => state.cartes.some(c => c.catalogue === id);
+  const tiles = new Map();
+  const refresh = () => tiles.forEach((t, id) => t.classList.toggle('on', has(id)));
+  const toggle = (id, nom) => {
+    if (has(id)) {
+      const c = state.cartes.find(x => x.catalogue === id);
+      const remove = () => { state.cartes = state.cartes.filter(x => x !== c); save(); renderStack(); refresh(); };
+      if (c.tx?.length) actionSheet(`« ${c.nom} » contient des transactions. La retirer quand même ?`, [{ label: 'Retirer la carte', cls: 'red', run: remove }]);
+      else remove();
+    } else {
+      state.cartes.unshift({ id: uid(), type: 'bancaire', nom, sous: 'Débit', image: `catalogue/${id}.jpg`, catalogue: id, tx: [] });
+      save(); renderStack(); refresh();
+    }
+  };
+  sh.set(null, h('div', null,
+    h('p', { class: 'note', style: { margin: '0 4px 16px' } }, 'Touche une carte pour l’ajouter à Wallet, touche-la encore pour la retirer.'),
+    COLLECTIONS.map(([cat, titre]) => [
+      h('h4', null, titre),
+      h('div', { class: 'catalog' }, CATALOGUE.filter(x => x[2] === cat).map(([id, nom]) => {
+        const t = h('button', { type: 'button', class: 'cat-tile', onclick: () => toggle(id, nom) },
+          h('img', { src: `catalogue/mini/${id}.jpg`, alt: '', loading: 'lazy', decoding: 'async' }),
+          h('div', { class: 'cat-badge', html: `<span class="b-pl">${ICON.plusSm}</span><span class="b-ck">${ICON.checkSm}</span>` }),
+          h('div', { class: 'cat-name' }, nom));
+        tiles.set(id, t);
+        return t;
+      })),
+    ]),
+    h('h4', null, 'Autre chose'),
+    h('div', { class: 'group' }, h('button', { class: 'row tap', onclick: () => { sh.close(); setTimeout(addCard, 300); } },
+      h('div', { class: 'grow' }, h('div', { class: 't1' }, 'Autre carte'), h('div', { class: 't2' }, 'Ta photo, une couleur, une carte de fidélité, un billet…')),
+      h('div', { class: 'chev' }, '›')))));
+  refresh();
+}
+
 /* ---------- Ajouter / modifier une carte ---------- */
 function addCard() {
   const sh = sheet({ title: 'Ajouter à Wallet' });
@@ -515,7 +551,7 @@ function addCard() {
   sh.set(null, h('div', null,
     h('h4', null, 'Type de carte'),
     h('div', { class: 'group choices' },
-      choice('bancaire', 'Design Basecarte ou ta propre photo', 'url(cartes/neonsunset.jpg) center/cover'),
+      choice('bancaire', 'Design Basecarte ou ta propre photo', `url(catalogue/mini/${CATALOGUE[0][0]}.jpg) center/cover`),
       choice('fidelite', 'Avec code-barres à scanner en caisse', grad('#30d158')),
       choice('pass', 'Concert, évènement, transport', grad('#bf5af2'))),
     h('p', { class: 'note', style: { marginTop: '-14px' } }, 'Tes cartes restent uniquement sur cet appareil.')));
@@ -524,7 +560,7 @@ function addCard() {
 function cardForm(type, existing, sh) {
   const c = existing ? structuredClone(existing) : {
     id: uid(), type, nom: '', sous: 'Débit', tx: [],
-    image: type === 'bancaire' ? 'cartes/neonsunset.jpg' : null,
+    image: type === 'bancaire' ? DEFAULT_IMG : null,
     couleur: type === 'fidelite' ? '#30d158' : type === 'pass' ? '#bf5af2' : '#0a84ff',
   };
   let look = c.image ? (c.image.startsWith('data:') ? 'photo' : 'design') : 'couleur';
@@ -543,8 +579,8 @@ function cardForm(type, existing, sh) {
     lookBox.innerHTML = '';
     if (look === 'design') {
       lookBox.append(h('div', { class: 'designs' }, DESIGNS.map(([id, label]) => {
-        const src = `cartes/${id}.jpg`;
-        return h('button', { type: 'button', 'aria-label': label, class: c.image === src ? 'on' : '', style: { backgroundImage: `url(${src})` },
+        const src = `catalogue/${id}.jpg`;
+        return h('button', { type: 'button', 'aria-label': label, class: c.image === src ? 'on' : '', style: { backgroundImage: `url(catalogue/mini/${id}.jpg)` },
           onclick: e => { c.image = src; lookBox.querySelectorAll('.designs button').forEach(b => b.classList.remove('on')); e.currentTarget.classList.add('on'); drawPrev(); } });
       })));
     } else if (look === 'photo') {
@@ -561,7 +597,7 @@ function cardForm(type, existing, sh) {
   const setLook = v => {
     look = v;
     if (v === 'couleur') c.image = null;
-    if (v === 'design' && !c.image?.startsWith('cartes/')) c.image = 'cartes/neonsunset.jpg';
+    if (v === 'design' && (!c.image || c.image.startsWith('data:'))) c.image = DEFAULT_IMG;
     if (v === 'photo') { if (!c.image?.startsWith('data:')) { c.image = null; pickPhoto(url => { c.image = url; drawPrev(); drawLook(); }); } }
     drawLook(); drawPrev();
   };
@@ -767,8 +803,8 @@ async function start() {
   $('#btnMenu').innerHTML = ICON.dots;
   $('#btnCardMenu').innerHTML = ICON.dots;
   document.querySelector('.share-ic').innerHTML = ICON.share;
-  $('#btnAdd').onclick = addCard;
-  $('#btnAddEmpty').onclick = addCard;
+  $('#btnAdd').onclick = catalogSheet;
+  $('#btnAddEmpty').onclick = catalogSheet;
   $('#btnMenu').onclick = homeMenu;
   $('#btnDone').onclick = closeCard;
   $('#btnCardMenu').onclick = cardMenu;

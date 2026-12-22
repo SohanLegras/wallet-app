@@ -322,3 +322,26 @@ body.detail.locked #detail { opacity: 0; pointer-events: none; transform: transl
   box-shadow: 0 10px 30px rgba(0, 0, 0, .4);
 }
 .toast.on { transform: translate(-50%, 0); opacity: 1; }
+
+/* ---------- Catalogue ---------- */
+.catalog { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; margin-bottom: 26px; }
+.cat-tile { position: relative; text-align: left; min-width: 0; transition: transform .15s; }
+.cat-tile:active { transform: scale(.96); }
+.cat-tile img {
+  display: block; width: 100%; aspect-ratio: 1.586; object-fit: cover; border-radius: 9px;
+  background: #2c2c2e; pointer-events: none; -webkit-touch-callout: none;
+  outline: 3px solid transparent; outline-offset: 2px; transition: outline-color .15s;
+}
+.cat-tile.on img { outline-color: var(--blue); }
+.cat-badge {
+  position: absolute; top: 7px; right: 7px; width: 26px; height: 26px; border-radius: 50%;
+  display: grid; place-items: center; color: #fff;
+  background: rgba(0, 0, 0, .5); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  transition: background .2s, transform .2s var(--spring);
+}
+.cat-badge svg { width: 14px; height: 14px; }
+.cat-badge .b-ck { display: none; }
+.cat-tile.on .cat-badge { background: var(--blue); transform: scale(1.08); }
+.cat-tile.on .b-ck { display: block; }
+.cat-tile.on .b-pl { display: none; }
+.cat-name { font-size: 13px; color: var(--l2); margin-top: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
