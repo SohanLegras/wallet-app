@@ -22,6 +22,8 @@ const TYPES = {
 const ICON = {
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 4.5v15M4.5 12h15"/></svg>',
   dots: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.1"/><circle cx="12" cy="12" r="2.1"/><circle cx="19" cy="12" r="2.1"/></svg>',
+  face: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 20v-8a6 6 0 0 1 6-6h8M44 6h8a6 6 0 0 1 6 6v8M58 44v8a6 6 0 0 1-6 6h-8M20 58h-8a6 6 0 0 1-6-6v-8"/><path d="M22 24v5M42 24v5M32 24v12a2 2 0 0 1-2 2h-1.5M23 44.5c5 4 13 4 18 0"/></svg>',
+  check: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="32" r="26" class="ring"/><path d="M20 33l8 8 16-17" class="ck"/></svg>',
   share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M8 11H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2"/></svg>',
 };
 
@@ -224,6 +226,7 @@ function layout() {
   const d = $('#detail');
   d.style.top = (topY + CH + 20) + 'px';
   d.style.bottom = (j ? innerHeight - botY + 12 : 0) + 'px';
+  $('#lock').style.top = d.style.top;
 }
 
 function openCard(id) {
@@ -235,12 +238,15 @@ function openCard(id) {
   layout();
 }
 function closeCard() {
+  locked = false;
+  document.body.classList.remove('locked');
   mode = 'stack';
   selId = null;
   document.body.classList.remove('detail');
   layout();
 }
 function switchCard(dir) {
+  if (locked) return;
   const i = state.cartes.findIndex(c => c.id === selId);
   const next = state.cartes[i + dir];
   if (!next) return;
@@ -249,6 +255,61 @@ function switchCard(dir) {
   d.classList.remove('swap'); void d.offsetWidth; d.classList.add('swap');
   buildDetail();
   layout();
+}
+
+/* ---------- Face ID (via une clé d'accès / passkey) ----------
+   Le navigateur demande Face ID à l'iPhone. Aucune donnée de visage
+   n'est lue par l'app : iOS répond seulement « vérifié » ou « refusé ». */
+const FACE = { dispo: false, get id() { return localStorage.getItem('faceid-cred'); } };
+const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64 = str => Uint8Array.from(atob(str), ch => ch.charCodeAt(0));
+let locked = false;
+
+function faceSetup() {
+  return navigator.credentials.create({ publicKey: {
+    challenge: crypto.getRandomValues(new Uint8Array(32)),
+    rp: { name: 'Wallet' },
+    user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'Wallet', displayName: 'Wallet' },
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+    authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
+    timeout: 60000,
+  } }).then(cred => localStorage.setItem('faceid-cred', b64(cred.rawId)));
+}
+function faceCheck() {
+  return navigator.credentials.get({ publicKey: {
+    challenge: crypto.getRandomValues(new Uint8Array(32)),
+    allowCredentials: [{ type: 'public-key', id: unb64(FACE.id), transports: ['internal', 'hybrid'] }],
+    userVerification: 'required',
+    timeout: 60000,
+  } });
+}
+function tapCard(id) {
+  if (!FACE.id) return openCard(id);
+  const check = faceCheck(); // tout de suite : iOS n'accepte Face ID que pendant le toucher
+  locked = true;
+  document.body.classList.add('locked');
+  setLock('scan');
+  openCard(id);
+  waitFace(check);
+}
+function waitFace(check) {
+  check.then(() => {
+    if (!locked) return;
+    setLock('ok');
+    setTimeout(() => { if (!locked) return; locked = false; document.body.classList.remove('locked'); }, 750);
+  }).catch(() => { if (locked) setLock('fail'); });
+}
+function setLock(st) {
+  $('#lock').dataset.state = st;
+  $('#lockIc').innerHTML = st === 'ok' ? ICON.check : ICON.face;
+  $('#lockTxt').textContent = st === 'ok' ? 'Déverrouillé' : st === 'fail' ? 'Face ID non reconnu' : 'Face ID';
+  $('#lockRetry').hidden = st !== 'fail';
+}
+function toast(msg) {
+  const t = h('div', { class: 'toast' }, msg);
+  document.body.append(t);
+  requestAnimationFrame(() => requestAnimationFrame(() => t.classList.add('on')));
+  setTimeout(() => { t.classList.remove('on'); setTimeout(() => t.remove(), 400); }, 2600);
 }
 
 /* Écartement des cartes quand on tire la liste vers le bas */
@@ -305,7 +366,7 @@ function endGesture(e) {
   const tap = !G.moved && e.type === 'pointerup';
   if (mode === 'stack') {
     if (G.dragging) endReorder(G);
-    else if (tap) openCard(G.id);
+    else if (tap) tapCard(G.id);
     return;
   }
   if (G.id !== selId) { if (tap) closeCard(); return; }
@@ -427,7 +488,7 @@ function actionSheet(message, actions) {
   const close = () => { layer.classList.remove('open'); setTimeout(() => layer.remove(), 400); };
   layer.append(h('div', { class: 'as' },
     h('div', { class: 'grp' }, message ? h('div', { class: 'msg' }, message) : null,
-      actions.map(a => h('button', { class: a.cls || '', onclick: () => { close(); setTimeout(a.run, 220); } }, a.label))),
+      actions.map(a => h('button', { class: a.cls || '', onclick: () => { close(); if (a.direct) a.run(); else setTimeout(a.run, 220); } }, a.label))),
     h('button', { class: 'cancel', onclick: close }, 'Annuler')));
   layer.addEventListener('click', e => { if (e.target === layer) close(); });
   document.body.append(layer);
@@ -658,6 +719,11 @@ function deleteCard(id) {
 /* ---------- Menu « ••• » de l'accueil ---------- */
 function homeMenu() {
   const actions = [];
+  if (FACE.dispo) actions.push(FACE.id
+    ? { label: 'Désactiver Face ID', run: () => { localStorage.removeItem('faceid-cred'); toast('Face ID désactivé'); } }
+    : { label: 'Activer Face ID', cls: 'bold', direct: true, run: () => faceSetup()
+        .then(() => toast('Face ID activé. Touche une carte pour essayer.'))
+        .catch(e => toast(e.name === 'NotAllowedError' ? 'Activation annulée' : "Face ID n'a pas pu être activé")) });
   if (state.cartes.some(c => c.exemple)) actions.push({ label: 'Supprimer les cartes d’exemple', cls: 'red', run: () => { state.cartes = state.cartes.filter(c => !c.exemple); save(); renderStack(); } });
   actions.push({ label: 'Exporter une sauvegarde', run: exportData });
   actions.push({ label: 'Importer une sauvegarde', run: () => $('#fileImport').click() });
@@ -706,6 +772,11 @@ async function start() {
   $('#btnMenu').onclick = homeMenu;
   $('#btnDone').onclick = closeCard;
   $('#btnCardMenu').onclick = cardMenu;
+  $('#lockRetry').onclick = () => { setLock('scan'); waitFace(faceCheck()); };
+  window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable?.()
+    .then(ok => { FACE.dispo = ok; }).catch(() => {});
+  // Quand l'app passe en arrière-plan, la carte ouverte se referme (Face ID redemandé au retour).
+  document.addEventListener('visibilitychange', () => { if (document.hidden && FACE.id && mode === 'detail' && !locked) closeCard(); });
 
   measure();
   try {
