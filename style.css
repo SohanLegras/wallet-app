@@ -146,10 +146,11 @@ body.detail .slot.sel { touch-action: none; }
 .f-chip { position: absolute; left: 5.5cqw; top: 34cqw; width: 11cqw; height: 8.5cqw; border-radius: 1.6cqw;
   background: linear-gradient(135deg, #e9e9ec, #a9abb2 55%, #d6d7db); opacity: .9; }
 
-.empty { text-align: center; padding: 40px 24px; color: var(--l2); }
+.empty { text-align: center; padding: 40px max(32px, 9vw); color: var(--l2); }
 .empty-card { width: 180px; height: 114px; margin: 10px auto 26px; border-radius: 12px; border: 2px dashed var(--l3); }
 .empty h2 { color: var(--l1); font-size: 22px; margin-bottom: 6px; }
-.empty p { margin-bottom: 20px; }
+/* Phrase d'accueil : lignes équilibrées, jamais collée aux bords, plus petite sur les petits iPhone */
+.empty p { max-width: 300px; margin: 0 auto 20px; font-size: clamp(15px, 4.3vw, 17px); line-height: 1.35; text-wrap: balance; }
 .foot { height: calc(var(--sb) + 60px); }
 
 /* ---------- Détail d'une carte ---------- */
@@ -384,10 +385,17 @@ button.balance:active { background: #2a2a2c; }
 @keyframes twinkle { 0%, 100% { transform: scale(1) rotate(0); } 50% { transform: scale(1.25) rotate(20deg); } }
 
 /* Catalogue : cartes verrouillées et tuile Upgrade */
-.cat-tile.locked .cat-img { filter: grayscale(1) brightness(.45); }
-.cat-tile.locked .cat-name { color: var(--l3); }
-.cat-tile.locked .cat-badge { background: rgba(0, 0, 0, .55); }
-.cat-tile.locked .cat-badge svg { width: 13px; height: 13px; }
+/* Verrouillée : couleurs d'origine sous un voile gris très léger, petit cadenas seul (sans rond) */
+.cat-tile.locked .cat-img { filter: saturate(.8) brightness(.8); }
+.cat-tile.locked .cat-badge {
+  top: 8px; right: 9px; width: auto; height: auto; border-radius: 0;
+  background: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .75));
+}
+.cat-tile.locked .cat-badge svg { width: 15px; height: 15px; }
+/* Upgrade en haut du catalogue (compte connecté) */
+.cat-upgrade { margin: 0 0 28px; }
+.cat-upgrade .up-opt { margin-bottom: 10px; }
 .cat-up {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   color: #2b1d00; text-align: center;
@@ -427,3 +435,9 @@ button.balance:active { background: #2a2a2c; }
 
 /* Pendant Face ID, les boutons de la carte attendent la fin de l animation */
 body.detail.locked #dtop { opacity: 0; pointer-events: none; transition: opacity .1s; }
+
+/* Connexion : adresse sans achat */
+.no-buy h3 { text-align: center; font-size: 20px; margin: 6px 0 8px; }
+.no-buy .note { text-align: center; text-wrap: balance; margin: 0 8px 18px; }
+.no-buy .note b { color: var(--l1); font-weight: 600; word-break: break-all; }
+.no-buy a.row { text-decoration: none; }

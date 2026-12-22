@@ -634,11 +634,16 @@ function catalogSheet() {
         h('h4', { class: 'cat-h' }, 'Ma collection'),
         h('div', { class: 'group', style: { marginBottom: '26px' } }, h('button', { class: 'row blue center', onclick: () => loginSheet() }, 'Se connecter pour retrouver mes cartes')),
       ] : [
-        h('h4', { class: 'cat-h' }, 'Ma collection'),
-        h('div', { class: 'catalog' }, mine.map(tile),
-          h('button', { type: 'button', class: 'cat-tile', onclick: () => upgradeSheet() },
-            h('div', { class: 'cat-img cat-up' }, h('div', { class: 'cu-t' }, 'Upgrade ✦'), h('div', { class: 'cu-s' }, `${PRIX.carte} la carte`), h('div', { class: 'cu-s' }, `${PRIX.tout} toute la collection`)),
-            h('div', { class: 'cat-name gold-txt' }, 'Débloquer plus de cartes'))),
+        // Connecté sans la collection complète : l'Upgrade est tout en haut du catalogue
+        h('h4', { class: 'cat-h' }, 'Upgrade ✦'),
+        h('div', { class: 'cat-upgrade' },
+          upOpt('Toute la collection', `Les ${CATALOGUE.length} cartes Basecarte, et toutes les prochaines`, PRIX.tout, true, () => unlock()),
+          upOpt('Une carte au choix', 'Touche la carte de ton choix ci-dessous', PRIX.carte, false, () => {
+            const cible = sh.el?.querySelector('.cat-tile.locked') || document.querySelector('.sheet .cat-tile.locked');
+            cible?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            toast('Touche la carte de ton choix');
+          })),
+        mine.length ? [h('h4', { class: 'cat-h' }, 'Ma collection'), h('div', { class: 'catalog' }, mine.map(tile))] : null,
       ],
       COLLECTIONS.map(([cat, titre]) => {
         const list = CATALOGUE.filter(x => x[2] === cat && (OFFRE.complete || !OFFRE.owns(x[0])));
@@ -1102,12 +1107,13 @@ function unlock(id) {
     toast('Toute la collection est débloquée');
   }
 }
+const upOpt = (titre, sous, prix, gold, run) => h('button', { class: 'up-opt' + (gold ? ' gold' : ''), onclick: run },
+  h('div', { class: 'grow' }, h('div', { class: 'up-t' }, titre), h('div', { class: 'up-s' }, sous)),
+  h('div', { class: 'up-p' }, prix));
 function upgradeSheet(id) {
   const e = id && catEntry(id);
   const sh = sheet({ title: 'Upgrade', left: 'Fermer' });
-  const option = (titre, sous, prix, gold, run) => h('button', { class: 'up-opt' + (gold ? ' gold' : ''), onclick: run },
-    h('div', { class: 'grow' }, h('div', { class: 'up-t' }, titre), h('div', { class: 'up-s' }, sous)),
-    h('div', { class: 'up-p' }, prix));
+  const option = upOpt;
   sh.set(null, h('div', null,
     e ? h('div', { class: 'preview' }, cardEl({ type: 'bancaire', nom: e[1], image: e[3], taille: e[4] })) : h('div', { class: 'up-hero' }, h('div', { class: 'up-star' }, '✦'), h('h2', null, 'Débloque plus de cartes')),
     option('Toute la collection', `Les ${CATALOGUE.length} cartes Basecarte, et toutes les prochaines`, PRIX.tout, true, () => { sh.close(); unlock(); }),
@@ -1224,7 +1230,7 @@ async function siteParams() {
 function drawEmpty() {
   const out = ON_SITE && !localStorage.getItem('compte');
   $('#empty h2').textContent = out ? 'Bienvenue' : 'Aucune carte';
-  $('#empty p').textContent = out ? 'Connecte-toi avec l’adresse e-mail de ton achat Basecarte pour retrouver tes cartes.' : 'Ajoute ta première carte avec le bouton +.';
+  $('#empty p').textContent = out ? 'Connecte-toi avec l’adresse e‑mail de ton achat Basecarte pour retrouver tes cartes.' : 'Ajoute ta première carte avec le bouton +.';
   $('#btnAddEmpty').textContent = out ? 'Se connecter' : 'Ajouter une carte';
 }
 function loginSheet() {
@@ -1234,7 +1240,7 @@ function loginSheet() {
     'email-off': 'La connexion par code arrive bientôt. En attendant : ouvre basecarte.com/wallet dans Safari, sur le téléphone de ton achat, puis ajoute-la à l’écran d’accueil.',
     'code-invalide': 'Code incorrect. Vérifie l’e-mail reçu.',
     'trop-essais': 'Trop d’essais. Réessaie dans 15 minutes.',
-    'aucun-achat': 'Aucun achat n’est lié à cette adresse.',
+    'aucun-achat': 'Aucun achat n’est lié à cette adresse. Choisis ta carte sur basecarte.com.',
     'trop-appareils': 'Ce compte est déjà connecté sur trop d’appareils.',
     reseau: 'Pas de connexion internet.',
     technique: 'Petit souci technique, réessaie dans un instant.',
@@ -1254,11 +1260,12 @@ function loginSheet() {
     if (etape === 'email') {
       const r = await post('/compte/code', { email: email.value.trim() });
       if (r.ok && r.admin) return fini();
+      if (r.error === 'aucun-achat') { pasClient(); return; }
       if (!r.ok) { msg.textContent = ERR[r.error] || ERR.technique; btn.disabled = false; return; }
       etape = 'code';
       codeBox.hidden = false; email.disabled = true;
       btn.textContent = 'Se connecter';
-      msg.textContent = 'Si cette adresse a un achat Basecarte, un code vient de t’être envoyé par e-mail.';
+      msg.textContent = 'Un code à 6 chiffres vient de t’être envoyé par e-mail.';
       setTimeout(() => code.focus(), 50);
     } else {
       const r = await post('/compte/verifier', { email: email.value.trim(), code: code.value.replace(/\D/g, ''), device: deviceId() });
@@ -1267,6 +1274,16 @@ function loginSheet() {
     }
     btn.disabled = false;
   });
+  // Adresse sans achat : pas de code, on propose d'acheter sur le site officiel
+  const pasClient = () => {
+    const autre = h('button', { class: 'row center' }, 'Essayer une autre adresse');
+    autre.addEventListener('click', () => { sh.close(); setTimeout(loginSheet, 380); });
+    sh.set(null, h('div', { class: 'no-buy' },
+      h('h3', null, 'Aucun achat trouvé'),
+      h('p', { class: 'note' }, 'L’adresse ', h('b', null, email.value.trim()), ' n’est liée à aucun achat Basecarte. Choisis ta carte sur basecarte.com pour la retrouver ici.'),
+      h('div', { class: 'group' }, h('a', { class: 'row blue center', href: '/creer' }, 'Choisir ma carte sur basecarte.com')),
+      h('div', { class: 'group' }, autre)));
+  };
   sh.set(null, h('div', null, h('div', { class: 'group' }, field('E-mail', email)), codeBox, msg, h('div', { class: 'group', style: { marginTop: '14px' } }, btn)));
   setTimeout(() => email.focus(), 350);
 }
