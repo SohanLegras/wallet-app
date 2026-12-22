@@ -20,8 +20,9 @@ const TYPES = {
 
 const ICON = {
   lock: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 10V7.5a5 5 0 0 1 10 0V10h.5A1.5 1.5 0 0 1 19 11.5v8a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5v-8A1.5 1.5 0 0 1 6.5 10H7zm2 0h6V7.5a3 3 0 0 0-6 0V10z"/></svg>',
-  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg>',
-  dots: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="4.5" cy="12" r="2.3"/><circle cx="12" cy="12" r="2.3"/><circle cx="19.5" cy="12" r="2.3"/></svg>',
+  plus: '<svg viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M8.5 1v15M1 8.5h15"/></svg>',
+  dots: '<svg class="ic-dots" viewBox="0 0 19 4" fill="currentColor"><circle cx="2" cy="2" r="2"/><circle cx="9.5" cy="2" r="2"/><circle cx="17" cy="2" r="2"/></svg>',
+  search: '<svg class="ic-search" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round"><circle cx="8.3" cy="8.3" r="7.1" stroke-width="2.3"/><path d="M13.7 13.7l5 5" stroke-width="3"/></svg>',
   face: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 20v-8a6 6 0 0 1 6-6h8M44 6h8a6 6 0 0 1 6 6v8M58 44v8a6 6 0 0 1-6 6h-8M20 58h-8a6 6 0 0 1-6-6v-8"/><path d="M22 24v5M42 24v5M32 24v12a2 2 0 0 1-2 2h-1.5M23 44.5c5 4 13 4 18 0"/></svg>',
   plusSm: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   checkSm: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
@@ -137,7 +138,7 @@ function barcodeSVG(text) {
 /* ---------- Mesures ---------- */
 let CW = 358, CH = 226, PEEK = 60, ST = 0, SB = 0;
 function measure() {
-  CW = Math.min(innerWidth, 520) - 32;
+  CW = Math.min(innerWidth, 520) - 47; // 23,5 pt de marge de chaque côté, comme l'app Cartes
   CH = Math.round(CW / 1.586);
   PEEK = Math.round(CH * .27);
   const cs = getComputedStyle($('#probe'));
@@ -960,6 +961,35 @@ function upgradeSheet(id) {
     h('p', { class: 'note', style: { textAlign: 'center', marginTop: '18px' } }, 'Démo : aucun paiement n’est demandé.')));
 }
 
+/* ---------- Recherche (loupe) ---------- */
+function searchSheet() {
+  const sh = sheet({ title: 'Rechercher', left: '', right: 'OK', onRight: () => sh.close() });
+  const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const input = h('input', { type: 'search', class: 'search-in', placeholder: 'Cartes et transactions', autocomplete: 'off', enterKeyHint: 'search' });
+  const res = h('div');
+  const open = c => { sh.close(); setTimeout(() => tapCard(c.id), 320); };
+  const draw = () => {
+    const q = norm(input.value.trim());
+    res.innerHTML = '';
+    const cartes = state.cartes.filter(c => !q || norm(c.nom).includes(q));
+    const tx = !q ? [] : state.cartes.flatMap(c => (c.tx || []).filter(t => norm(t.nom).includes(q) || norm(t.detail).includes(q)).map(t => [c, t]));
+    if (cartes.length) res.append(h('h4', null, 'Cartes'), h('div', { class: 'group' }, cartes.map(c =>
+      h('button', { class: 'row tap', onclick: () => open(c) },
+        h('div', { class: 'pick-card' }, face(c)),
+        h('div', { class: 'grow' }, h('div', { class: 't1' }, c.nom)),
+        h('div', { class: 'chev' }, '›')))));
+    if (tx.length) res.append(h('h4', null, 'Transactions'), h('div', { class: 'group' }, tx.slice(0, 40).map(([c, t]) =>
+      h('button', { class: 'row tap', onclick: () => open(c) },
+        h('div', { class: 'grow' }, h('div', { class: 't1' }, t.nom), h('div', { class: 't2' }, c.nom)),
+        h('div', { class: 'val' }, (t.montant < 0 ? '+' : '') + euro.format(Math.abs(t.montant || 0)))))));
+    if (!cartes.length && !tx.length) res.append(h('p', { class: 'note', style: { textAlign: 'center', marginTop: '30px' } }, 'Aucun résultat'));
+  };
+  input.addEventListener('input', draw);
+  sh.set(null, h('div', null, input, res));
+  draw();
+  setTimeout(() => input.focus(), 350);
+}
+
 /* ---------- Mise à jour automatique ----------
    À chaque ouverture et à chaque retour au premier plan, l'app regarde si une nouvelle
    version est en ligne. Si oui, elle se recharge toute seule (après la fermeture d'une
@@ -1026,6 +1056,8 @@ function installHint() {
 async function start() {
   $('#btnAdd').innerHTML = ICON.plus;
   $('#btnMenu').innerHTML = ICON.dots;
+  $('#btnSearch').innerHTML = ICON.search;
+  $('#btnSearch').onclick = searchSheet;
   $('#btnCardMenu').innerHTML = ICON.dots;
   document.querySelector('.share-ic').innerHTML = ICON.share;
   $('#btnAdd').onclick = catalogSheet;
