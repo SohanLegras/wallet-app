@@ -915,28 +915,99 @@ function prixLuxe(min, max, niveau, moment) {
   if (v >= 1000) return Math.round(v / 10) * 10;
   return Math.round(v) - 0.01 * (Math.random() < 0.3);
 }
-function heureLuxe(moment) {
-  const hm = (h1, h2) => { const m = Math.floor(rnd(h1 * 60, h2 * 60)); return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
-  if (moment === 'b') return hm(10.5, 19.2);
-  if (moment === 'r') return Math.random() < 0.35 ? hm(12.4, 14.8) : hm(20.2, 23.9);
-  if (moment === 'n') return hm(24.3, 28.2);
-  return hm(6, 22.5);
+// Ville d'un lieu (pour que chaque journée se passe dans UNE seule ville). Monaco avant Paris (« Hôtel de Paris, Monte-Carlo »).
+const VILLES = [['Monaco', /Monaco|Monte-Carlo/], ['Saint-Tropez', /Saint-Tropez|Ramatuelle|Pampelonne/], ['Cannes', /Cannes|Croisette/],
+  ['Nice', /Nice|Antibes/], ['Courchevel', /Courchevel/], ['Genève', /Genève/], ['Milan', /Milan/], ['Londres', /Londres|Knightsbridge/],
+  ['Dubaï', /Dubaï/], ['New York', /New York/], ['Mykonos', /Mykonos/], ['Ibiza', /Ibiza/], ['Marbella', /Marbella/], ['Tokyo', /Tokyo/],
+  ['Venise', /Venise/], ['Épernay', /Épernay/], ['Maranello', /Maranello/], ['Olbia', /Olbia/], ['Maldives', /Maldives/],
+  ['Singapour', /Singapour/], ['Bali', /Bali/], ['Los Angeles', /Los Angeles/], ['Paris', /Paris|Vendôme|Trocadéro|Bourget|Champs|Paris 8e/]];
+const villeDe = lieu => (VILLES.find(([, r]) => r.test(lieu)) || [''])[0];
+const minutes = m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(Math.floor(m) % 60).padStart(2, '0');
+function heureLuxe(moment) { // utilisée aussi pour les remboursements
+  const h = { b: [630, 1152], r: [1212, 1434], n: [1380, 1438] }[moment] || [600, 1080];
+  return minutes(rnd(h[0], h[1]));
 }
+// Fenêtre horaire réaliste (en minutes) selon le type d'achat
+function creneau(e, lieu, veilleMemeVille) {
+  if (/→/.test(lieu)) return [420, 690];                                   // vol / jet : départ le matin
+  if (e[4] === 'r') return Math.random() < 0.35 ? [744, 888] : [1212, 1434]; // déjeuner ou dîner
+  if (e[4] === 'n') return veilleMemeVille ? [18, 252] : [1380, 1438];      // club : la nuit (ou 23 h le jour d'arrivée)
+  if (e[4] === 'j' && /Hôtel|Ritz|Four Seasons|Cheval Blanc|Eden-Roc|Burj|Aman/.test(e[0] + lieu)) return [600, 720]; // hôtel : réglé au départ
+  if (e[4] === 'j') return [570, 1080];
+  return [630, 1152];                                                       // boutiques
+}
+// Historique cohérent : un vrai séjour (une ville par jour, vols/jets entre les villes, achats espacés)
 function genererLuxe(niveau, nombre) {
   const pool = LUXE.filter(x => x[5] <= niveau);
-  const jours = Math.max(10, Math.round(nombre * 1.4));
-  const tx = [];
-  let dernier = '';
-  for (let i = 0; i < nombre; i++) {
-    let e; do { e = pick(pool); } while (e[0] === dernier && pool.length > 1);
-    dernier = e[0];
-    const j = i === 0 ? 0 : Math.floor(rnd(0, jours));
-    tx.push({ id: uid(), nom: e[0], detail: pick(e[1]), montant: prixLuxe(e[2], e[3], niveau, e[4]), date: isoDay(-j), heure: heureLuxe(e[4]),
-      attente: j === 0 && Math.random() < 0.5 });
+  const lieux = [], trajets = [];
+  for (const e of pool) for (const l of e[1]) {
+    if (l.includes('→')) {
+      const etapes = l.replace(/^.*·\s*/, '').split('→').map(x => x.trim());
+      trajets.push({ e, l, de: villeDe(etapes[0]), a: villeDe(etapes[etapes.length - 1]), etapes, prefixe: l.includes('·') ? l.split('·')[0].trim() + ' · ' : '' });
+    } else if (villeDe(l)) lieux.push({ e, l, ville: villeDe(l) });
   }
-  if (nombre >= 12 && Math.random() < 0.7) { // un remboursement de temps en temps, comme un vrai relevé
-    const b = pick(tx.filter(t => t.montant > 500));
-    if (b) tx.push({ id: uid(), nom: b.nom, detail: 'Remboursement', montant: -b.montant, date: isoDay(-Math.floor(rnd(0, 6))), heure: heureLuxe('b') });
+  const parVille = {};
+  for (const x of lieux) (parVille[x.ville] = parVille[x.ville] || []).push(x);
+  const villes = Object.keys(parVille).filter(v => v !== 'Paris' && new Set(parVille[v].map(x => x.e[0])).size >= 2);
+  // 1) L'itinéraire, du plus ancien jour à aujourd'hui
+  const D = Math.max(12, Math.round(nombre * 1.5));
+  const jours = []; // index 0 = aujourd'hui
+  let ville = 'Paris', i = D - 1, arrivee = null;
+  while (i >= 0) {
+    const duree = ville === 'Paris' ? Math.round(rnd(3, 7)) : Math.round(rnd(2, 5));
+    for (let k = 0; k < duree && i >= 0; k++, i--) jours[i] = { ville, arrivee: k === 0 ? arrivee : null, dernier: false, tx: [] };
+    if (jours[i + 1]) jours[i + 1].dernier = true;
+    const suivante = ville !== 'Paris' && Math.random() < 0.55 ? 'Paris' : pick(villes.filter(v => v !== ville).concat(ville !== 'Paris' ? ['Paris'] : []));
+    arrivee = { de: ville, a: suivante };
+    ville = suivante;
+  }
+  const libre = (j, m) => j.tx.every(t => Math.abs(t.m - m) >= 95);
+  const ajoute = (j, idx, e, lieu, m) => j.tx.push({ id: uid(), nom: e[0], detail: lieu, montant: prixLuxe(e[2], e[3], niveau, e[4]), date: isoDay(-idx), heure: minutes(m), m });
+  // 2) Les trajets : un vol ou un jet le jour du départ quand la ligne existe (dans un sens ou dans l'autre)
+  let total = 0;
+  jours.forEach((j, idx) => {
+    if (!j.arrivee || total >= nombre * 0.3) return;
+    const t = trajets.filter(t => (t.de === j.arrivee.de && t.a === j.arrivee.a) || (t.a === j.arrivee.de && t.de === j.arrivee.a));
+    if (!t.length) return;
+    const r = pick(t);
+    const lieu = r.de === j.arrivee.de ? r.l : r.prefixe + [...r.etapes].reverse().join(' → ');
+    ajoute(j, idx, r.e, lieu, rnd(420, 690)); j.depart = j.tx[0].m; total++;
+  });
+  // 3) L'hôtel, réglé le dernier jour d'un séjour hors de Paris
+  jours.forEach((j, idx) => {
+    if (!j.dernier || j.ville === 'Paris' || total >= nombre * 0.55) return;
+    const h = parVille[j.ville].filter(x => /Hôtel|Ritz|Four Seasons|Cheval Blanc|Eden-Roc|Burj|Aman/.test(x.e[0] + x.l));
+    if (!h.length) return;
+    const m = rnd(600, 720); if (!libre(j, m)) return;
+    const x = pick(h); ajoute(j, idx, x.e, x.l, m); total++;
+  });
+  // 4) Le reste : boutiques, restaurants, sorties… dans la ville du jour, 3 achats max par jour, bien espacés
+  let essais = 0, dernierNom = '';
+  while (total < nombre && essais++ < nombre * 60) {
+    const idx = total === 0 || (essais < 3 && !jours[0].tx.length) ? 0 : Math.floor(Math.pow(Math.random(), 1.15) * D);
+    const j = jours[idx];
+    if (j.tx.length >= 3) continue;
+    const x = pick(parVille[j.ville]);
+    if (x.e[0] === dernierNom || [j, jours[idx - 1], jours[idx + 1]].some(d => d && d.tx.some(t => t.nom === x.e[0]))) continue; // pas la même enseigne 2 jours de suite
+    if (/Hôtel|Ritz|Four Seasons|Cheval Blanc|Eden-Roc|Burj|Aman/.test(x.e[0] + x.l)) continue; // les hôtels sont déjà gérés
+    const veille = jours[idx + 1];
+    const [h1, h2] = creneau(x.e, x.l, veille && veille.ville === j.ville && !j.arrivee);
+    let m = rnd(h1, h2);
+    if (j.depart !== undefined && m < j.depart + 200) continue;            // après l'atterrissage
+    if (x.e[4] === 'r' && j.tx.some(t => t.r && Math.abs(t.m - m) < 300)) continue; // un seul repas par service
+    if (!libre(j, m)) continue;
+    ajoute(j, idx, x.e, x.l, m); j.tx[j.tx.length - 1].r = x.e[4] === 'r';
+    dernierNom = x.e[0]; total++;
+  }
+  const tx = jours.flatMap(j => j.tx).map(({ m, r, ...t }) => t);
+  const auj = tx.filter(t => t.date === isoDay(0));
+  if (auj.length && Math.random() < 0.5) auj.sort((a, b) => b.heure.localeCompare(a.heure))[0].attente = true;
+  if (nombre >= 12 && Math.random() < 0.7) { // un remboursement de temps en temps (fait à distance, quelques jours après)
+    const b = pick(tx.filter(t => t.montant > 500 && t.date < isoDay(-2)));
+    if (b) {
+      const apres = Math.max(0, Math.round((new Date(isoDay(0)) - new Date(b.date)) / 864e5) - Math.round(rnd(2, 6)));
+      tx.push({ id: uid(), nom: b.nom, detail: 'Remboursement', montant: -b.montant, date: isoDay(-apres), heure: heureLuxe('b') });
+    }
   }
   return tx;
 }
