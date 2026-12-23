@@ -737,7 +737,7 @@ function migrate() {
 /* ---------- Catalogue Basecarte (bouton +) ---------- */
 let catRedraw = null;
 function catalogSheet() {
-  const sh = sheet({ title: 'Cartes Basecarte', left: '', right: 'OK', onRight: () => { catRedraw = null; sh.close(); } });
+  const sh = sheet({ title: 'Ma collection', left: '', right: 'OK', onRight: () => { catRedraw = null; sh.close(); } });
   const has = id => state.cartes.some(c => c.catalogue === id);
   const tiles = new Map();
   const refresh = () => tiles.forEach((t, id) => t.classList.toggle('on', has(id)));
