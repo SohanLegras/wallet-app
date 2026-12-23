@@ -713,6 +713,9 @@ html.android {
   color: var(--g-on); font: 400 16px var(--g-font); caret-color: var(--g-prim); -webkit-appearance: none; appearance: none;
 }
 .gp-bar input::placeholder { color: var(--g-on2); }
+.gp-bar input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+.gp-bar .gp-x { color: var(--g-on2); }
+.gp-bar .gp-x[hidden] { display: none; }
 .gpage .g-sec, .gpage .g-list { margin-left: 8px; margin-right: 8px; }
 
 /* Menu Material (avatar, ⋮) */

@@ -1882,9 +1882,11 @@ function voirPlus() {
   const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const input = h('input', { type: 'search', placeholder: 'Rechercher dans Wallet', autocomplete: 'off', enterKeyHint: 'search', 'aria-label': 'Rechercher dans Wallet' });
   const res = h('div', { class: 'gp-res' });
+  const efface = h('button', { class: 'gp-x', 'aria-label': 'Effacer la recherche', html: ICON.gClose, hidden: true,
+    onclick: () => { input.value = ''; input.dispatchEvent(new Event('input')); input.focus(); } });
   let ret = null, tout = false, fini = false;
   const page = h('div', { class: 'gpage' },
-    h('div', { class: 'gp-bar' }, h('button', { 'aria-label': 'Retour', html: ICON.gBack, onclick: () => close() }), input),
+    h('div', { class: 'gp-bar' }, h('button', { 'aria-label': 'Retour', html: ICON.gBack, onclick: () => close() }), input, efface),
     res);
   function close(then) {
     if (fini) return; fini = true;
@@ -1920,7 +1922,7 @@ function voirPlus() {
     }
     if (!tx.length && !cartes.length) res.append(h('p', { class: 'g-vide' }, q ? 'Aucun résultat' : 'Ton Wallet est vide.'));
   };
-  input.addEventListener('input', () => { tout = false; draw(); });
+  input.addEventListener('input', () => { tout = false; efface.hidden = !input.value; draw(); });
   draw();
   document.body.append(page);
   ret = retourOuvrir(() => { ret = null; close(); });
