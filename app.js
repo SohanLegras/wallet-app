@@ -20,7 +20,16 @@ const TYPES = {
 
 const ICON = {
   lock: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 10V7.5a5 5 0 0 1 10 0V10h.5A1.5 1.5 0 0 1 19 11.5v8a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5v-8A1.5 1.5 0 0 1 6.5 10H7zm2 0h6V7.5a3 3 0 0 0-6 0V10z"/></svg>',
-  plus: '<svg viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M8.5 1v15M1 8.5h15"/></svg>',
+  plus: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round"><path d="M9 1.1v15.8M1.1 9h15.8"/></svg>',
+  close: '<svg viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M1.5 1.5l14 14M15.5 1.5l-14 14"/></svg>',
+  // Icônes du menu ••• (trait fin, style SF Symbols)
+  mPerson: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"><circle cx="10" cy="10" r="8.6"/><circle cx="10" cy="8" r="3"/><path d="M4.6 16.3c1.2-2.2 3.1-3.3 5.4-3.3s4.2 1.1 5.4 3.3"/></svg>',
+  mEuro: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"><circle cx="10" cy="10" r="8.6"/><path d="M13 6.6a4 4 0 1 0 0 6.8M5.6 8.9h5.6M5.6 11.1h5.6"/></svg>',
+  mList: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"><path d="M7 4.5h11M7 10h11M7 15.5h11"/><circle cx="2.6" cy="4.5" r=".9" fill="currentColor" stroke="none"/><circle cx="2.6" cy="10" r=".9" fill="currentColor" stroke="none"/><circle cx="2.6" cy="15.5" r=".9" fill="currentColor" stroke="none"/></svg>',
+  mRedo: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M16.8 10a6.8 6.8 0 1 1-2-4.8"/><path d="M15.6 1.6v3.9h-3.9"/></svg>',
+  mFace: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 6V3.8a2.3 2.3 0 0 1 2.3-2.3H6M14 1.5h2.2a2.3 2.3 0 0 1 2.3 2.3V6M18.5 14v2.2a2.3 2.3 0 0 1-2.3 2.3H14M6 18.5H3.8a2.3 2.3 0 0 1-2.3-2.3V14"/><path d="M6.6 7.2v1.4M13.4 7.2v1.4M10 7.2v3.6a.6.6 0 0 1-.6.6h-.5M7 13.6c1.7 1.3 4.3 1.3 6 0"/></svg>',
+  mOut: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 4.5V3a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v14A1.5 1.5 0 0 0 4 18.5h6a1.5 1.5 0 0 0 1.5-1.5v-1.5"/><path d="M7.5 10h11M15.3 6.8 18.5 10l-3.2 3.2"/></svg>',
+  mSearch: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round"><circle cx="8.3" cy="8.3" r="6.9" stroke-width="1.9"/><path d="M13.4 13.4l5.2 5.2" stroke-width="2.2"/></svg>',
   dots: '<svg class="ic-dots" viewBox="0 0 19 4" fill="currentColor"><circle cx="2" cy="2" r="2"/><circle cx="9.5" cy="2" r="2"/><circle cx="17" cy="2" r="2"/></svg>',
   search: '<svg class="ic-search" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round"><circle cx="8.3" cy="8.3" r="7.1" stroke-width="2.3"/><path d="M13.7 13.7l5 5" stroke-width="3"/></svg>',
   face: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 20v-8a6 6 0 0 1 6-6h8M44 6h8a6 6 0 0 1 6 6v8M58 44v8a6 6 0 0 1-6 6h-8M20 58h-8a6 6 0 0 1-6-6v-8"/><path d="M22 24v5M42 24v5M32 24v12a2 2 0 0 1-2 2h-1.5M23 44.5c5 4 13 4 18 0"/></svg>',
@@ -137,8 +146,12 @@ function barcodeSVG(text) {
 
 /* ---------- Mesures ---------- */
 let CW = 358, CH = 226, PEEK = 60, ST = 0, SB = 0, DETAIL_TOP = 0;
+// App installée sur l'écran d'accueil : en-tête placé exactement comme l'app Cartes (boutons au ras de la barre
+// d'état). Dans Safari : 20 pt plus bas, hors du flou qu'iOS dessine sous la barre d'état.
+const STANDALONE = !!(navigator.standalone || matchMedia('(display-mode: standalone)').matches);
+const hautEntete = () => (STANDALONE ? Math.max(ST, 15) : Math.max(ST + 20, 15));
 function measure() {
-  CW = Math.min(innerWidth, 520) - 46; // 23 pt de marge (nombre entier : texte et bords bien nets)
+  CW = Math.min(innerWidth, 520) - 48; // 24 pt de marge, mesuré sur l'app Cartes d'iOS 26
   CH = Math.round(CW / 1.586);
   PEEK = Math.round(CH * .24); // mesuré sur l'image officielle Apple : 52,6 pt visibles par carte sur 219 pt de haut (24 %)
   const cs = getComputedStyle($('#probe'));
@@ -211,9 +224,9 @@ function layout() {
   // Carte ouverte : pendant Face ID, au milieu (Face ID et la coche au-dessus) ; une fois validée, elle remonte en haut
   // et son historique s'affiche dessous (s'il y en a un).
   const botY = innerHeight - SB - 58;
-  const haut = Math.max(ST + 20, 15);
+  const haut = hautEntete();
   const milieu = Math.round((haut + (list.length > 1 ? botY : innerHeight - SB)) / 2 - CH / 2 + 10);
-  const topY = locked ? milieu : haut + 6;
+  const topY = locked ? milieu : haut + 66; // comme dans Cartes : la carte ouverte reste à la place de la 1re carte (44 pt de boutons + 22 pt)
   DETAIL_TOP = milieu;
   let j = 0;
   list.forEach(c => {
@@ -299,7 +312,7 @@ function placeFace() {
   el.style.width = 440 * FACE_K + 'px';
   el.style.height = 370 * FACE_K + 'px';
   el.style.left = (innerWidth / 2 - 219.5 * FACE_K) + 'px';
-  const haut = Math.max(ST + 20, 15);
+  const haut = hautEntete();
   const centreY = DETAIL_TOP > haut + 150 ? (haut + DETAIL_TOP) / 2 : haut + 75; // centre du carré de 140 pt, au-dessus de la carte
   el.style.top = (island ? Math.max(ST - 48, 11) - 39.5 * FACE_K : centreY - 184.5 * FACE_K) + 'px';
   return island;
@@ -401,7 +414,7 @@ addEventListener('pointerup', endGesture);
 // Carte ouverte : toucher n'importe où ailleurs la referme (comme le bouton « Terminé », qui n'existe plus)
 document.addEventListener('click', e => {
   if (mode !== 'detail' || locked) return;
-  if (e.target.closest('.slot, .sheet, .backdrop, .aslayer, .toast, #detail .group')) return;
+  if (e.target.closest('.slot, .sheet, .backdrop, .aslayer, .gmlayer, .srch, .toast, #detail .group')) return;
   closeCard();
 });
 addEventListener('pointercancel', endGesture);
@@ -475,7 +488,9 @@ function buildDetail() {
 function sheet({ title, left = 'Annuler', right, onRight, body }) {
   const back = h('div', { class: 'backdrop' });
   const rightBtn = right ? h('button', { class: 'r', onclick: () => onRight?.() }, right) : h('span');
-  const nav = h('div', { class: 'nav' }, h('button', { class: 'l', onclick: () => close() }, left), h('div', { class: 'ttl' }, title || ''), rightBtn);
+  const croix = left === 'Annuler' || left === 'Fermer';
+  const leftBtn = croix ? h('button', { class: 'l x', 'aria-label': left, html: ICON.close, onclick: () => close() }) : h('button', { class: 'l', onclick: () => close() }, left);
+  const nav = h('div', { class: 'nav' }, leftBtn, h('div', { class: 'ttl' }, title || ''), rightBtn);
   const content = h('div', { class: 'sheet-body' });
   const el = h('div', { class: 'sheet' }, h('div', { class: 'grab' }), nav, content);
   document.body.append(back, el);
@@ -514,6 +529,57 @@ function actionSheet(message, actions) {
   layer.addEventListener('click', e => { if (e.target === layer) close(); });
   document.body.append(layer);
   requestAnimationFrame(() => requestAnimationFrame(() => layer.classList.add('open')));
+}
+
+/* Menu « verre » d'iOS 26 : il sort de la capsule ••• en se déformant (flou → net, petit rebond)
+   et y rentre à la fermeture. Mesures et minutage relevés image par image sur l'app Cartes. */
+function glassMenu(anchor, titre, items) {
+  const r = anchor.getBoundingClientRect();
+  const W = Math.min(249, innerWidth - 16);
+  const right = Math.max(8, innerWidth - r.right - 7.3);
+  const layer = h('div', { class: 'gmlayer' });
+  const menu = h('div', { class: 'gmenu', role: 'menu' },
+    titre ? h('div', { class: 'gm-h' }, titre) : null,
+    items.map(it => h('button', { class: 'gm-i' + (it.red ? ' red' : ''), role: 'menuitem', onclick: e => { e.stopPropagation(); close(() => it.run()); } },
+      h('span', { class: 'gm-ic', html: it.icon || '' }), it.label)));
+  menu.style.top = r.top + 'px';
+  menu.style.right = right + 'px';
+  menu.style.width = W + 'px';
+  menu.style.transformOrigin = `${W - (innerWidth - right - (r.left + r.width / 2))}px ${r.height / 2}px`;
+  let fini = false;
+  function close(then) {
+    if (fini) return; fini = true;
+    layer.classList.remove('open'); layer.classList.add('closing');
+    setTimeout(() => anchor.classList.remove('out'), 170); // la capsule réapparaît pendant que le menu y rentre
+    setTimeout(() => { layer.remove(); then?.(); }, 320);
+  }
+  layer.addEventListener('click', e => { if (e.target === layer) close(); });
+  layer.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+  layer.append(menu);
+  document.body.append(layer);
+  // la capsule enfoncée se fond, puis le menu jaillit à sa place
+  setTimeout(() => anchor.classList.add('out'), 60);
+  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => layer.classList.add('open'), 40)));
+  return { close };
+}
+
+/* Appui sur les boutons « verre » : grossit et s'éclaircit tout de suite, reste au moins 0,11 s,
+   puis revient avec un petit rebond (comme iOS 26). */
+function glassPress() {
+  let el = null, t0 = 0;
+  const off = () => {
+    if (!el) return;
+    const e = el; el = null;
+    setTimeout(() => e.classList.remove('press'), Math.max(0, 110 - (performance.now() - t0)));
+  };
+  document.addEventListener('pointerdown', e => {
+    const b = e.target.closest('.circle, .capsule, .nav .l.x');
+    if (!b || b.disabled) return;
+    el = b; t0 = performance.now();
+    b.classList.add('press');
+  }, { passive: true });
+  ['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, off, { passive: true }));
+  document.addEventListener('touchstart', () => {}, { passive: true }); // :active sur iOS
 }
 
 /* Ligne de formulaire (libellé + champ) */
@@ -1211,32 +1277,52 @@ function upgradeSheet(id) {
 }
 
 /* ---------- Recherche (loupe) ---------- */
+/* Recherche plein écran d'iOS 26 : « Suggestions » en haut, champ et rond ✕ en bas (au-dessus du clavier). */
 function searchSheet() {
-  const sh = sheet({ title: 'Rechercher', left: '', right: 'OK', onRight: () => sh.close() });
   const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const input = h('input', { type: 'search', class: 'search-in', placeholder: 'Cartes et transactions', autocomplete: 'off', enterKeyHint: 'search' });
-  const res = h('div');
-  const open = c => { sh.close(); setTimeout(() => tapCard(c.id), 320); };
+  const input = h('input', { type: 'search', placeholder: 'Rechercher dans Wallet', autocomplete: 'off', enterKeyHint: 'search', 'aria-label': 'Rechercher' });
+  const res = h('div', { class: 'srch-res' });
+  const layer = h('div', { class: 'srch' }, res,
+    h('div', { class: 'srch-bar' },
+      h('div', { class: 'srch-field' }, h('span', { class: 'ic', html: ICON.mSearch }), input),
+      h('button', { class: 'circle', 'aria-label': 'Fermer la recherche', html: ICON.close, onclick: () => close() })));
+  const vv = window.visualViewport;
+  const kb = () => { const bas = vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) : 0; layer.style.setProperty('--kb', (bas > 60 ? bas + 10 : 28) + 'px'); };
+  vv?.addEventListener('resize', kb); vv?.addEventListener('scroll', kb);
+  function close(then) {
+    vv?.removeEventListener('resize', kb); vv?.removeEventListener('scroll', kb);
+    input.blur();
+    layer.classList.remove('open');
+    setTimeout(() => { layer.remove(); then?.(); }, 260);
+  }
+  const open = c => close(() => tapCard(c.id));
   const draw = () => {
     const q = norm(input.value.trim());
     res.innerHTML = '';
     const cartes = state.cartes.filter(c => !q || norm(c.nom).includes(q));
     const tx = !q ? [] : state.cartes.flatMap(c => (c.tx || []).filter(t => norm(t.nom).includes(q) || norm(t.detail).includes(q)).map(t => [c, t]));
-    if (cartes.length) res.append(h('h4', null, 'Cartes'), h('div', { class: 'group' }, cartes.map(c =>
-      h('button', { class: 'row tap', onclick: () => open(c) },
-        h('div', { class: 'pick-card' }, face(c)),
-        h('div', { class: 'grow' }, h('div', { class: 't1' }, c.nom)),
-        h('div', { class: 'chev' }, '›')))));
-    if (tx.length) res.append(h('h4', null, 'Transactions'), h('div', { class: 'group' }, tx.slice(0, 40).map(([c, t]) =>
-      h('button', { class: 'row tap', onclick: () => open(c) },
-        h('div', { class: 'grow' }, h('div', { class: 't1' }, t.nom), h('div', { class: 't2' }, c.nom)),
-        h('div', { class: 'val' }, (t.montant < 0 ? '+' : '') + euro.format(Math.abs(t.montant || 0)))))));
-    if (!cartes.length && !tx.length) res.append(h('p', { class: 'note', style: { textAlign: 'center', marginTop: '30px' } }, 'Aucun résultat'));
+    if (!q) {
+      res.append(h('h2', null, 'Suggestions'));
+      cartes.forEach(c => res.append(h('button', { class: 'srch-row', onclick: () => open(c) }, h('span', { class: 'ic', html: ICON.mSearch }), h('span', { class: 't' }, c.nom))));
+      return;
+    }
+    if (cartes.length) {
+      res.append(h('h2', null, 'Cartes'));
+      cartes.forEach(c => res.append(h('button', { class: 'srch-row', onclick: () => open(c) }, h('div', { class: 'pick-card' }, face(c)), h('span', { class: 't' }, c.nom))));
+    }
+    if (tx.length) {
+      res.append(h('h2', { style: { marginTop: cartes.length ? '22px' : '0' } }, 'Transactions'));
+      tx.slice(0, 40).forEach(([c, t]) => res.append(h('button', { class: 'srch-row', onclick: () => open(c) },
+        h('span', { class: 't' }, t.nom, h('div', { class: 's' }, c.nom)),
+        h('span', { class: 's' }, (t.montant < 0 ? '+' : '') + euro.format(Math.abs(t.montant || 0))))));
+    }
+    if (!cartes.length && !tx.length) res.append(h('p', { class: 'srch-none' }, 'Aucun résultat'));
   };
   input.addEventListener('input', draw);
-  sh.set(null, h('div', null, input, res));
-  draw();
-  setTimeout(() => input.focus(), 350);
+  draw(); kb();
+  document.body.append(layer);
+  requestAnimationFrame(() => requestAnimationFrame(() => layer.classList.add('open')));
+  setTimeout(() => input.focus(), 60);
 }
 
 /* ---------- Site Basecarte : compte et achats (Stripe) ---------- */
@@ -1401,7 +1487,7 @@ function autoUpdate() {
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
   const hadController = !!navigator.serviceWorker.controller;
   let pending = false;
-  const busy = () => document.querySelector('.sheet, .aslayer') || locked;
+  const busy = () => document.querySelector('.sheet, .aslayer, .gmlayer, .srch') || locked;
   const reloadWhenFree = () => {
     if (!busy()) return location.reload();
     pending = true;
@@ -1421,15 +1507,15 @@ function autoUpdate() {
 /* ---------- Menu « ••• » de l'accueil ---------- */
 function homeMenu() {
   const compte = localStorage.getItem('compte');
-  actionSheet(ON_SITE && compte ? `Connecté avec ${compte}` : 'Astuce : appui long sur une carte pour la déplacer.', [
-    ON_SITE && !compte ? { label: 'Se connecter', cls: 'bold', run: loginSheet } : null,
-    { label: 'Personnaliser le solde', run: () => pickCard('Solde', editSolde) },
-    { label: 'Personnaliser l’historique', run: () => pickCard('Historique', historySheet) },
-    { label: 'Générer un historique', run: () => pickCard('Générer un historique', c => genererPour(c)) },
+  glassMenu($('.capsule'), ON_SITE && compte ? `Connecté avec ${compte}` : null, [
+    ON_SITE && !compte ? { label: 'Se connecter', icon: ICON.mPerson, run: loginSheet } : null,
+    { label: 'Personnaliser le solde', icon: ICON.mEuro, run: () => pickCard('Solde', editSolde) },
+    { label: 'Personnaliser l’historique', icon: ICON.mList, run: () => pickCard('Historique', historySheet) },
+    { label: 'Générer un historique', icon: ICON.mRedo, run: () => pickCard('Générer un historique', c => genererPour(c)) },
     FACE.off
-      ? { label: 'Activer Face ID', cls: 'bold', run: () => { localStorage.removeItem('faceid-off'); toast('Face ID activé'); } }
-      : { label: 'Désactiver Face ID', cls: 'red', run: () => { localStorage.setItem('faceid-off', '1'); toast('Face ID désactivé'); } },
-    ON_SITE && compte ? { label: 'Se déconnecter', cls: 'red', run: logout } : null,
+      ? { label: 'Activer Face ID', icon: ICON.mFace, run: () => { localStorage.removeItem('faceid-off'); toast('Face ID activé'); } }
+      : { label: 'Désactiver Face ID', icon: ICON.mFace, red: true, run: () => { localStorage.setItem('faceid-off', '1'); toast('Face ID désactivé'); } },
+    ON_SITE && compte ? { label: 'Se déconnecter', icon: ICON.mOut, red: true, run: logout } : null,
   ].filter(Boolean));
 }
 
@@ -1465,6 +1551,8 @@ function installHint() {
 
 /* ---------- Démarrage ---------- */
 async function start() {
+  document.body.classList.toggle('app', STANDALONE);
+  glassPress();
   $('#btnAdd').innerHTML = ICON.plus;
   $('#btnMenu').innerHTML = ICON.dots;
   $('#btnSearch').innerHTML = ICON.search;

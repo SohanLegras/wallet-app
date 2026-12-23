@@ -45,50 +45,55 @@ svg { display: block; }
 }
 body.detail #scroller { overflow: hidden; }
 
-/* En-tête mesuré sur une capture de l'app Cartes (Wallet) d'iOS récent :
-   titre 33 pt gras : le « W » tombe pile sur le bord gauche des cartes, boutons de 43 pt
-   à 20 pt du bord droit, 14,6 pt d'espace avant la première carte. */
+/* En-tête mesuré pixel par pixel sur l'app Cartes (Wallet) d'iOS 26, iPhone 17 Pro :
+   titre 34 pt gras à 16 pt du bord, boutons de 44 pt à 16 pt du bord droit et 12 pt d'écart,
+   haut des boutons au ras de la barre d'état, 22 pt d'espace avant la première carte. */
 .top {
   display: flex; align-items: center; justify-content: space-between;
-  width: calc(var(--cw) + 3px);
-  margin: 0 auto 26px calc((100% - var(--cw)) / 2); /* un peu plus d'air entre le titre et les cartes */
-  padding-top: max(calc(var(--st) + 20px), 15px); /* 20 pt sous la barre d'état : hors du flou qu'iOS y dessine */
-  transition: opacity .3s var(--ease);
+  margin: 0 16px 22px;
+  padding-top: max(calc(var(--st) + 20px), 15px); /* dans Safari : 20 pt plus bas, hors du flou qu'iOS dessine sous la barre d'état */
+  transition: opacity .32s var(--ease), filter .32s var(--ease), transform .32s var(--ease);
 }
-.top h1 { font: 700 33px/43px -apple-system, "SF Pro Display", system-ui, sans-serif; letter-spacing: 0; margin-left: -.7px; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
-body.detail .top { opacity: 0; pointer-events: none; }
-.actions { display: flex; gap: 10px; }
-/* Capsule loupe + ••• */
+body.app .top { padding-top: max(var(--st), 15px); } /* app installée : exactement comme l'app Cartes */
+.top h1 { font: 700 34px/44px -apple-system, "SF Pro Display", system-ui, sans-serif; letter-spacing: .1px; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+/* Carte ouverte : le titre et les boutons s'effacent en se floutant (comme dans Cartes) */
+body.detail .top { opacity: 0; filter: blur(8px); transform: scale(.97); pointer-events: none; transition: opacity .16s ease-out, filter .16s ease-out, transform .16s ease-out; }
+.actions { display: flex; gap: 12px; }
+/* Capsule loupe + ••• (101,7 × 44 pt, icônes à 22 pt des bords) */
 .capsule {
-  position: relative; width: 97px; height: 43px; border-radius: 21.5px;
-  background: rgba(255, 255, 255, .094);
+  position: relative; width: 102px; height: 44px; border-radius: 22px;
+  background: rgba(255, 255, 255, .098);
   -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8);
   box-shadow: inset 0 0 0 .8px rgba(255, 255, 255, .07);
+  transition: transform .42s cubic-bezier(.3, 1.45, .5, 1), background-color .35s, opacity .2s, filter .25s;
 }
 .capsule button {
-  position: absolute; top: 0; bottom: 0; width: 45.2px;
-  display: grid; place-items: center; color: #fff; border-radius: 21.5px;
-  transition: background .15s;
+  position: absolute; top: 0; bottom: 0; width: 46px;
+  display: grid; place-items: center; color: #fff; border-radius: 22px;
 }
 .capsule button:first-child { left: 0; }
 .capsule button:last-child { right: 0; }
-.capsule button:active { background: rgba(255, 255, 255, .12); }
 .capsule .ic-search { width: 20px; height: 20px; }
-.capsule .ic-dots { width: 19px; height: 4px; }
+.capsule .ic-dots { width: 19.5px; height: 4px; }
+/* Menu ••• ouvert : la capsule se fond dans le menu */
+.capsule.out { opacity: 0; transform: scale(.85); filter: blur(4px); transition: opacity .14s, transform .2s, filter .14s; pointer-events: none; }
 
-/* Boutons ronds « verre » façon iOS (fond #181818 sur noir, fin liseré) */
+/* Boutons ronds « verre » de 44 pt (fond #191919 sur noir, fin liseré) */
 .circle {
-  width: 43px; height: 43px; border-radius: 50%;
-  background: rgba(255, 255, 255, .094);
+  width: 44px; height: 44px; border-radius: 50%;
+  background: rgba(255, 255, 255, .098);
   -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8);
   box-shadow: inset 0 0 0 .8px rgba(255, 255, 255, .07);
   display: grid; place-items: center;
   color: #fff;
-  transition: transform .18s var(--spring), background .15s;
+  transition: transform .42s cubic-bezier(.3, 1.45, .5, 1), background-color .35s;
 }
-.circle svg { width: 17px; height: 17px; }
-.circle .ic-dots { width: 19px; height: 4px; }
-.circle:active, .pill:active { transform: scale(.9); background: rgba(255, 255, 255, .2); }
+.circle svg { width: 18px; height: 18px; }
+.circle .ic-dots { width: 19.5px; height: 4px; }
+/* Appui : comme le verre d'iOS 26, le bouton grossit (×1,35) et s'éclaircit en 0,1 s, puis revient en douceur */
+.circle.press { transform: scale(1.35); background: rgba(255, 255, 255, .45); transition: transform .11s ease-out, background-color .11s ease-out; }
+.capsule.press { transform: scale(1.17); background: rgba(255, 255, 255, .45); transition: transform .11s ease-out, background-color .11s ease-out; }
+.pill:active { transform: scale(.9); background: rgba(255, 255, 255, .2); }
 .pill {
   height: 44px; padding: 0 18px; border-radius: 22px;
   background: rgba(255, 255, 255, .1);
@@ -236,23 +241,26 @@ button.row:active, .row.tap:active { background: rgba(255, 255, 255, .08); }
 }
 .sheet.open { transform: none; }
 .sheet.drag { transition: none; }
-.grab { width: 36px; height: 5px; border-radius: 3px; background: rgba(235, 235, 245, .3); margin: 7px auto 0; }
+.grab { display: none; } /* iOS 26 : pas de poignée quand la feuille a ses boutons ✕ / action */
 .nav {
   display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
-  padding: 8px 16px 12px; touch-action: none;
+  padding: 17px 16px 12px; touch-action: none;
 }
 .nav .ttl { font-weight: 600; font-size: 17px; text-align: center; }
 .nav .l { justify-self: start; }
 .nav .r { justify-self: end; font-weight: 600; }
 /* Boutons du haut des feuilles : pastilles « verre » comme sur iOS récent */
 .nav .l:not(:empty), .nav .r {
-  min-width: 44px; height: 40px; padding: 0 16px; border-radius: 20px;
+  min-width: 44px; height: 44px; padding: 0 16px; border-radius: 22px;
   background: rgba(255, 255, 255, .1); color: #fff; font-size: 16px;
   box-shadow: inset 0 .5px 0 rgba(255, 255, 255, .25), inset 0 0 0 .5px rgba(255, 255, 255, .1);
   transition: transform .15s, background .15s;
 }
 .nav .r { background: var(--blue); }
-.nav .l:not(:empty):active, .nav .r:active { transform: scale(.92); }
+.nav .l:not(:empty):active, .nav .r:active { transform: scale(1.12); }
+/* « Annuler » / « Fermer » : rond ✕ de 44 pt, comme les feuilles d'iOS 26 */
+.nav .l.x { width: 44px; padding: 0; display: grid; place-items: center; }
+.nav .l.x svg { width: 17px; height: 17px; }
 .nav .r:disabled { background: rgba(255, 255, 255, .08); color: var(--l3); }
 .sheet-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 16px calc(var(--sb) + 30px); }
 .sheet-body h4 { font-size: 13px; font-weight: 400; color: var(--l2); text-transform: uppercase; letter-spacing: .03em; margin: 0 16px 7px; }
@@ -442,3 +450,87 @@ body.detail.locked #dtop { opacity: 0; pointer-events: none; transition: opacity
 .no-buy .note { text-align: center; text-wrap: balance; margin: 0 8px 18px; }
 .no-buy .note b { color: var(--l1); font-weight: 600; word-break: break-all; }
 .no-buy a.row { text-decoration: none; }
+
+/* ---------- Menu ••• « verre » d'iOS 26 (mesuré sur l'app Cartes) ----------
+   249 pt de large, coins de 31 pt, haut aligné sur les boutons, déborde de 7 pt à droite de la capsule ;
+   lignes de 62 pt, texte 17 pt à 64,6 pt du bord, icône centrée à 39 pt, séparateurs en retrait de 23,5 pt. */
+.gmlayer { position: fixed; inset: 0; z-index: 200; }
+.gmenu {
+  position: fixed; width: 249px; max-width: calc(100vw - 16px);
+  border-radius: 31px; overflow: hidden;
+  background: rgba(30, 30, 30, .74);
+  -webkit-backdrop-filter: blur(14px) saturate(1.7); backdrop-filter: blur(14px) saturate(1.7);
+  box-shadow: inset 0 0 0 .6px rgba(255, 255, 255, .17), 0 14px 44px rgba(0, 0, 0, .5);
+  opacity: 0; transform: scale(.22); filter: blur(10px);
+  transition: transform .44s cubic-bezier(.28, 1.32, .5, 1), opacity .16s ease-out, filter .3s ease-out;
+}
+.gmlayer.open .gmenu { opacity: 1; transform: none; filter: none; }
+.gmlayer.closing .gmenu { opacity: 0; transform: scale(.2); filter: blur(8px); transition: transform .3s cubic-bezier(.32, .72, 0, 1), opacity .18s .1s ease-in, filter .2s; }
+.gmenu > * { opacity: 0; filter: blur(5px); transition: opacity .2s .13s, filter .24s .13s; }
+.gmlayer.open .gmenu > * { opacity: 1; filter: none; }
+.gmlayer.closing .gmenu > * { opacity: 0; filter: blur(5px); transition: opacity .1s, filter .12s; }
+.gm-h { padding: 16px 23.5px 12px; font-size: 13px; line-height: 17px; color: var(--l2); overflow-wrap: anywhere; }
+.gm-i {
+  position: relative; display: block; width: 100%; text-align: left;
+  padding: 20px 20px 20px 64.6px; min-height: 62px;
+  font-size: 17px; line-height: 22px; color: #fff;
+  transition: background-color .15s;
+}
+.gm-i + .gm-i::before, .gm-h + .gm-i::before { content: ''; position: absolute; top: 0; left: 23.5px; right: 23.5px; height: .34px; background: rgba(255, 255, 255, .14); }
+.gm-i:active { background: rgba(255, 255, 255, .1); }
+.gm-i.red { color: #ff453a; }
+.gm-ic { position: absolute; left: 39.2px; top: 31px; width: 20px; height: 20px; margin: -10px 0 0 -10px; display: grid; place-items: center; }
+.gm-ic svg { width: 19px; height: 19px; }
+
+/* ---------- Recherche plein écran d'iOS 26 (mesurée sur l'app Cartes) ----------
+   « Suggestions » 22 pt gras ; barre en bas : champ de 285,7 × 48 pt et rond ✕ de 48 pt, à 28 pt des bords. */
+.srch {
+  position: fixed; inset: 0; z-index: 150; background: #000;
+  opacity: 0; transition: opacity .22s ease-out;
+  display: flex; flex-direction: column;
+}
+.srch.open { opacity: 1; }
+.srch-res {
+  flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: calc(var(--st) + 13px) 0 120px;
+  opacity: 0; filter: blur(6px); transform: translateY(6px);
+  transition: opacity .3s .05s, filter .3s .05s, transform .35s .05s var(--ease);
+}
+.srch.open .srch-res { opacity: 1; filter: none; transform: none; }
+.srch-res h2 { font-size: 22px; line-height: 28px; font-weight: 700; margin: 0 33px 8px; }
+.srch-row {
+  position: relative; display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  min-height: 44px; padding: 10px 20px 10px 26px; font-size: 17px; color: #fff;
+}
+.srch-row::after { content: ''; position: absolute; bottom: 0; left: 20px; right: 12px; height: .34px; background: rgba(255, 255, 255, .16); }
+.srch-row:active { background: rgba(255, 255, 255, .08); }
+.srch-row .ic { width: 16px; height: 16px; flex: none; color: #fff; }
+.srch-row .ic svg { width: 16px; height: 16px; }
+.srch-row .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srch-row .s { color: var(--l2); font-size: 15px; white-space: nowrap; }
+.srch-row .pick-card { margin-left: -2px; }
+.srch-none { color: var(--l2); text-align: center; margin-top: 40px; font-size: 17px; }
+.srch-bar {
+  position: fixed; left: 28px; right: 28px; bottom: var(--kb, 28px); z-index: 151;
+  display: flex; gap: 12.3px; align-items: center;
+  transform: translateY(30px) scale(.9); opacity: 0; filter: blur(6px);
+  transition: transform .45s cubic-bezier(.28, 1.3, .5, 1), opacity .2s, filter .3s, bottom .25s var(--ease);
+}
+.srch.open .srch-bar { transform: none; opacity: 1; filter: none; }
+.srch-field {
+  flex: 1; min-width: 0; height: 48px; border-radius: 24px; position: relative;
+  background: rgba(255, 255, 255, .105);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8);
+  box-shadow: inset 0 0 0 .8px rgba(255, 255, 255, .07);
+}
+.srch-field .ic { position: absolute; left: 20px; top: 16px; width: 16px; height: 16px; color: rgba(235, 235, 245, .6); pointer-events: none; }
+.srch-field .ic svg { width: 16px; height: 16px; }
+.srch-field input {
+  position: absolute; inset: 0; width: 100%; height: 100%; padding: 0 16px 0 48px;
+  background: none; border: 0; outline: 0; color: #fff; font: inherit; font-size: 17px; caret-color: var(--blue);
+  -webkit-appearance: none; appearance: none;
+}
+.srch-field input::placeholder { color: rgba(235, 235, 245, .6); }
+.srch-field input::-webkit-search-cancel-button { display: none; }
+.srch-bar .circle { width: 48px; height: 48px; flex: none; }
+.srch-bar .circle svg { width: 17px; height: 17px; }
