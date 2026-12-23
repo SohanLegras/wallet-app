@@ -1251,7 +1251,6 @@ function cardMenu() {
     h('div', { class: 'group' },
       c.type === 'bancaire' ? h('button', { class: 'row blue', onclick: () => { sh.close(); setTimeout(() => editSolde(c), 300); } }, 'Modifier le solde') : null,
       c.type === 'bancaire' ? h('button', { class: 'row blue', onclick: () => { sh.close(); setTimeout(() => historySheet(c), 300); } }, 'Modifier l’historique') : null,
-      h('button', { class: 'row blue', onclick: () => cardForm(c.type, c, sh) }, 'Modifier la carte (nom, chiffres, design)'),
       h('button', { class: 'row blue', onclick: () => { moveFirst(c.id); sh.close(); } }, 'Placer en premier')),
     h('div', { class: 'group' },
       h('button', { class: 'row red', onclick: () => { sh.close(); deleteCard(c.id); } }, 'Retirer de Wallet'))));
@@ -1474,11 +1473,52 @@ async function siteParams() {
 function drawEmpty() {
   const out = ON_SITE && !localStorage.getItem('compte');
   $('#empty h2').textContent = out ? 'Bienvenue' : 'Aucune carte';
-  $('#empty p').textContent = out ? 'Connecte-toi avec l’adresse e‑mail de ton achat Basecarte pour retrouver tes cartes.' : 'Ajoute ta première carte avec le bouton +.';
+  $('#empty p').textContent = out ? 'Connecte-toi avec le mot de passe donné après ton achat Basecarte pour retrouver tes cartes.' : 'Ajoute ta première carte avec le bouton +.';
   $('#btnAddEmpty').textContent = out ? 'Se connecter' : 'Ajouter une carte';
 }
+/* Connexion par le mot de passe donné après l'achat (page de paiement, e-mail de confirmation, « Mes cartes ») */
 function loginSheet() {
   const sh = sheet({ title: 'Connexion', left: 'Annuler' });
+  const ERR = {
+    'mdp-invalide': 'Mot de passe incorrect. Copie-le depuis la page de ton achat, ton e-mail de confirmation ou « Mes cartes » sur basecarte.com.',
+    'achat-annule': 'L’achat lié à ce mot de passe a été remboursé ou annulé.',
+    'trop-essais': 'Trop d’essais. Réessaie dans 15 minutes.',
+    'trop-appareils': 'Ce compte est déjà connecté sur 2 appareils, le maximum. Écris-nous à contact@basecarte.com si tu as changé de téléphone.',
+    reseau: 'Pas de connexion internet.',
+    technique: 'Petit souci technique, réessaie dans un instant.',
+  };
+  const mdp = h('input', { placeholder: 'XXXX-XXXX-XXXX', autocomplete: 'off', autocapitalize: 'characters', autocorrect: 'off', spellcheck: false, enterKeyHint: 'go',
+    style: { fontFamily: 'ui-monospace, Menlo, monospace', letterSpacing: '.04em' },
+    oninput: e => { e.target.value = e.target.value.toUpperCase(); } });
+  const msg = h('p', { class: 'note' }, 'Le mot de passe donné après ton achat sur basecarte.com. Tu le retrouves aussi dans ton e-mail de confirmation et dans « Mes cartes ».');
+  const btn = h('button', { class: 'row blue center' }, 'Se connecter');
+  const envoyer = async () => {
+    if (btn.disabled) return;
+    const v = mdp.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (v.length !== 12) { msg.textContent = 'Le mot de passe fait 12 caractères, comme ABCD-EFGH-JKLM.'; return; }
+    btn.disabled = true;
+    const r = await fetch('/compte/mdp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mdp: v, device: deviceId() }), credentials: 'same-origin' })
+      .then(x => x.json()).catch(() => ({ ok: false, error: 'reseau' }));
+    if (r.ok) { sh.close(); await syncDroits(); toast('Connecté'); return; }
+    msg.textContent = ERR[r.error] || ERR.technique;
+    btn.disabled = false;
+  };
+  btn.addEventListener('click', envoyer);
+  mdp.addEventListener('keydown', e => { if (e.key === 'Enter') envoyer(); });
+  // « Coller » : iOS affiche sa petite bulle « Coller », puis on se connecte tout seul
+  const coller = navigator.clipboard?.readText ? h('button', { class: 'row center', onclick: async () => {
+    try { const t = await navigator.clipboard.readText(); if (t) { mdp.value = t.trim().toUpperCase(); envoyer(); } } catch {}
+  } }, 'Coller mon mot de passe') : null;
+  const parEmail = h('button', { class: 'row center', onclick: () => { sh.close(); setTimeout(loginEmailSheet, 380); } }, 'Se connecter avec mon e-mail');
+  sh.set(null, h('div', null,
+    h('div', { class: 'group' }, field('Mot de passe', mdp)), msg,
+    h('div', { class: 'group', style: { marginTop: '14px' } }, btn, coller),
+    h('div', { class: 'group' }, parEmail)));
+  setTimeout(() => mdp.focus(), 350);
+}
+/* Connexion de secours par e-mail + code (achats d'avant les mots de passe, compte administrateur) */
+function loginEmailSheet() {
+  const sh = sheet({ title: 'Connexion par e-mail', left: 'Annuler' });
   const ERR = {
     'email-invalide': 'Cette adresse e-mail ne semble pas valide.',
     'email-off': 'La connexion par code arrive bientôt. En attendant : ouvre basecarte.com/wallet dans Safari, sur le téléphone de ton achat, puis ajoute-la à l’écran d’accueil.',
@@ -1521,7 +1561,7 @@ function loginSheet() {
   // Adresse sans achat : pas de code, on propose d'acheter sur le site officiel
   const pasClient = () => {
     const autre = h('button', { class: 'row center' }, 'Essayer une autre adresse');
-    autre.addEventListener('click', () => { sh.close(); setTimeout(loginSheet, 380); });
+    autre.addEventListener('click', () => { sh.close(); setTimeout(loginEmailSheet, 380); });
     sh.set(null, h('div', { class: 'no-buy' },
       h('h3', null, 'Aucun achat trouvé'),
       h('p', { class: 'note' }, 'L’adresse ', h('b', null, email.value.trim()), ' n’est liée à aucun achat Basecarte. Choisis ta carte sur basecarte.com pour la retrouver ici.'),
@@ -1568,7 +1608,7 @@ function autoUpdate() {
 /* ---------- Menu « ••• » de l'accueil ---------- */
 function homeMenu() {
   const compte = localStorage.getItem('compte');
-  glassMenu($('.capsule'), ON_SITE && compte ? `Connecté avec ${compte}` : null, [
+  glassMenu($('.capsule'), null, [
     ON_SITE && !compte ? { label: 'Se connecter', icon: ICON.mPerson, run: loginSheet } : null,
     { label: 'Personnaliser le solde', icon: ICON.mEuro, run: () => pickCard('Solde', editSolde) },
     { label: 'Personnaliser l’historique', icon: ICON.mList, run: () => pickCard('Historique', historySheet) },
