@@ -159,16 +159,22 @@ body.detail .slot.sel { touch-action: none; }
 .foot { height: calc(var(--sb) + 60px); }
 
 /* ---------- Détail d'une carte ---------- */
+/* Carte ouverte, comme dans Cartes d'iOS 26 : rond ✕ à 16 pt à gauche, capsule partage / ••• à 16 pt à droite,
+   sur la même ligne que les boutons de l'accueil. Ils apparaissent en se défloutant pendant que l'en-tête s'efface. */
 #dtop {
-  position: fixed; top: 0; right: 0; left: 0; z-index: 50;
-  display: flex; justify-content: flex-end; gap: 10px;
-  width: calc(var(--cw) + 3px); margin: 0 0 0 calc((100% - var(--cw)) / 2);
-  padding-top: max(calc(var(--st) + 20px), 15px); /* 20 pt sous la barre d'état : hors du flou qu'iOS y dessine */
-  opacity: 0; pointer-events: none;
-  transition: opacity .25s;
+  position: fixed; top: 0; left: 16px; right: 16px; z-index: 50;
+  display: flex; justify-content: space-between; align-items: center;
+  padding-top: max(calc(var(--st) + 20px), 15px);
+  pointer-events: none;
 }
-/* Carte ouverte : plus de « Terminé » ni de ••• ni de solde/transactions : seulement la carte. On touche ailleurs pour refermer. */
-body.detail #dtop { display: none; }
+body.app #dtop { padding-top: max(var(--st), 15px); }
+#dtop .dt { opacity: 0; filter: blur(8px); transform: scale(.82); transition: opacity .12s, filter .14s, transform .2s; }
+body.detail #dtop .dt { opacity: 1; filter: none; transform: none; pointer-events: auto;
+  transition: opacity .24s .1s ease-out, filter .3s .1s ease-out, transform .46s .1s cubic-bezier(.28, 1.32, .5, 1); }
+#btnShare svg { width: 19px; height: 24px; }
+/* La carte ouverte grandit de 2,3 % (par le haut) et prend un léger halo clair, comme dans Cartes */
+.slot { transform-origin: 50% 0; }
+body.detail .slot.sel .card { box-shadow: 0 4px 26px rgba(255, 255, 255, .085), 0 0 0 .5px rgba(255, 255, 255, .1) inset; }
 
 #detail {
   position: fixed; left: 0; right: 0; z-index: 40;
@@ -442,8 +448,8 @@ button.balance:active { background: #2a2a2c; }
 .search-in::placeholder { color: #8e8e93; }
 .search-in::-webkit-search-cancel-button { -webkit-appearance: none; }
 
-/* Pendant Face ID, les boutons de la carte attendent la fin de l animation */
-body.detail.locked #dtop { opacity: 0; pointer-events: none; transition: opacity .1s; }
+/* Pendant Face ID, les boutons de la carte attendent la fin de l'animation */
+body.detail.locked #dtop .dt { opacity: 0; filter: blur(8px); transform: scale(.82); pointer-events: none; }
 
 /* Connexion : adresse sans achat */
 .no-buy h3 { text-align: center; font-size: 20px; margin: 6px 0 8px; }

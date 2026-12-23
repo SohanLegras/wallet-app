@@ -37,6 +37,9 @@ const ICON = {
   checkSm: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   hud: '<g class="g-face" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 20v-8a6 6 0 0 1 6-6h8M44 6h8a6 6 0 0 1 6 6v8M58 44v8a6 6 0 0 1-6 6h-8M20 58h-8a6 6 0 0 1-6-6v-8"/><path d="M22 24v5M42 24v5M32 24v12a2 2 0 0 1-2 2h-1.5M23 44.5c5 4 13 4 18 0"/></g><g class="g-spin"><circle cx="32" cy="32" r="25" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-dasharray="0.1 6.5"/></g><g class="g-ok" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="32" r="26" class="ring"/><path d="M20 33l8 8 16-17" class="ck"/></g>',
   check: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="32" r="26" class="ring"/><path d="M20 33l8 8 16-17" class="ck"/></svg>',
+  // Partage (square.and.arrow.up) : 18,7 × 23,6 pt mesuré dans Cartes
+  shareBig: '<svg viewBox="0 0 19 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 15.2V1.6M5 5.9 9.5 1.4 14 5.9M6.2 9.4H4A2.6 2.6 0 0 0 1.4 12v8.1A2.6 2.6 0 0 0 4 22.7h11a2.6 2.6 0 0 0 2.6-2.6V12A2.6 2.6 0 0 0 15 9.4h-2.2"/></svg>',
+  mInfo: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"><circle cx="10" cy="10" r="8.6"/><path d="M10 9v5.2"/><circle cx="10" cy="6.1" r=".95" fill="currentColor" stroke="none"/></svg>',
   share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M8 11H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2"/></svg>',
 };
 
@@ -238,7 +241,7 @@ function layout() {
   list.forEach(c => {
     const s = slots.get(c.id);
     if (c.id === selId) {
-      s.style.transform = `translate3d(0,${topY - base}px,0)`;
+      s.style.transform = `translate3d(0,${topY - base}px,0)${locked ? '' : ' scale(1.023)'}`; // +2,3 % une fois ouverte (Cartes)
       s.style.zIndex = 100;
       s.style.opacity = 1;
       s.classList.add('sel');
@@ -252,7 +255,7 @@ function layout() {
     }
   });
   const d = $('#detail');
-  d.style.top = (topY + CH + 20) + 'px';
+  d.style.top = (topY + Math.round(CH * 1.023) + 20) + 'px';
   d.style.bottom = (j ? innerHeight - botY + 12 : 0) + 'px';
 }
 
@@ -309,18 +312,23 @@ function initFaceAnim() {
    iPhone avec Dynamic Island : on la pose exactement sur l'île, comme le vrai Face ID.
    Autres iPhone : au centre de l'écran, comme avant la Dynamic Island. */
 const FACE_SPEED = 1.2;
+// Lus au lancement (l'adresse est nettoyée ensuite) : ?ile force Face ID sur l'île, ?sansile l'en empêche
+const ILE_FORCEE = /[?&]ile\b/.test(location.search), SANS_ILE = /[?&]sansile\b/.test(location.search);
 const FACE_K = 140 / 289; // carré de 140 pt
 function placeFace() {
   const el = $('#faceLottie');
-  // iOS floute la zone de la Dynamic Island au-dessus des pages web : on ne s'y colle plus (sauf ?ile pour tester).
-  // iPhone récent : le carré Face ID net, juste sous les boutons, par-dessus la carte qui s'ouvre. Sinon : au centre.
-  const island = /[?&]ile\b/.test(location.search);
-  el.style.width = 440 * FACE_K + 'px';
-  el.style.height = 370 * FACE_K + 'px';
-  el.style.left = (innerWidth / 2 - 219.5 * FACE_K) + 'px';
+  // Comme sur un vrai iPhone : Face ID sort de la Dynamic Island (elle s'étire en carré puis redevient pilule).
+  // App installée sur un iPhone à Dynamic Island (barre d'état ≥ 58 pt) : la pilule noire de l'animation est posée
+  // pile sur l'île, mesurée sur le simulateur iPhone 17 Pro : 125 × 36,3 pt, à 14 pt du haut (11 pt sur les 14 Pro).
+  // Dans Safari, iOS floute le haut de l'écran : le carré se met alors juste sous les boutons, au-dessus de la carte.
+  const island = ILE_FORCEE || (STANDALONE && ST >= 58 && !SANS_ILE);
+  const K = island ? 125 / 254.4 : FACE_K; // pilule de l'animation : 254,4 × 74,2 unités → 125 × 36,5 pt
+  el.style.width = 440 * K + 'px';
+  el.style.height = 370 * K + 'px';
+  el.style.left = (innerWidth / 2 - 219.5 * K) + 'px';
   const haut = hautEntete();
   const centreY = DETAIL_TOP > haut + 150 ? (haut + DETAIL_TOP) / 2 : haut + 75; // centre du carré de 140 pt, au-dessus de la carte
-  el.style.top = (island ? Math.max(ST - 48, 11) - 39.5 * FACE_K : centreY - 184.5 * FACE_K) + 'px';
+  el.style.top = (island ? Math.max(ST - 48, 11) - 40 * K : centreY - 184.5 * K) + 'px';
   return island;
 }
 function faceAnim(done) {
@@ -422,7 +430,7 @@ addEventListener('pointerup', endGesture);
 // lui-même (doigt posé puis levé sans glisser).
 let tapHors = null;
 document.addEventListener('pointerdown', e => {
-  tapHors = mode === 'detail' && !locked && !e.target.closest('.slot, .sheet, .backdrop, .aslayer, .gmlayer, .srch, .toast, #detail .group')
+  tapHors = mode === 'detail' && !locked && !e.target.closest('.slot, .sheet, .backdrop, .aslayer, .gmlayer, .srch, .toast, #detail .group, #dtop .dt')
     ? { x: e.clientX, y: e.clientY, t: Date.now() } : null;
 }, { passive: true });
 document.addEventListener('pointerup', e => {
@@ -478,6 +486,7 @@ function buildDetail() {
   const box = $('#detailInner');
   box.innerHTML = '';
   if (!c) return;
+  preparerPartage(c);
 
   if (c.type === 'bancaire') {
     // Seulement l'historique, et seulement s'il existe (le solde se modifie depuis ••• de l'accueil)
@@ -575,6 +584,44 @@ function glassMenu(anchor, titre, items) {
   setTimeout(() => anchor.classList.add('out'), 60);
   requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => layer.classList.add('open'), 40)));
   return { close };
+}
+
+/* ••• de la carte ouverte : même bulle de verre que l'accueil, sortie de la capsule partage / ••• */
+function cardGlassMenu() {
+  const c = byId(selId);
+  if (!c) return;
+  const banc = c.type === 'bancaire';
+  glassMenu($('#dtop .capsule'), null, [
+    { label: 'Détails de la carte', icon: ICON.mInfo, run: cardMenu },
+    banc ? { label: 'Personnaliser le solde', icon: ICON.mEuro, run: () => editSolde(c) } : null,
+    banc ? { label: 'Personnaliser l’historique', icon: ICON.mList, run: () => historySheet(c) } : null,
+    banc ? { label: 'Générer un historique', icon: ICON.mRedo, run: () => genererPour(c) } : null,
+  ].filter(Boolean));
+}
+
+/* Partager (bouton de la carte ouverte) : la feuille de partage d'iOS avec l'image de la carte
+   (jamais le pass Apple Wallet lui-même). Le fichier est préparé à l'ouverture de la carte :
+   iOS n'ouvre la feuille que si on l'appelle tout de suite après le toucher. */
+let partage = null;
+function preparerPartage(c) {
+  partage = { id: c.id, titre: c.nom || 'Carte', fichier: null };
+  if (!c.image || !navigator.canShare) return;
+  const p = partage;
+  fetch(c.image).then(r => (r.ok ? r.blob() : null)).then(b => {
+    if (!b || partage !== p) return;
+    const ext = (b.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+    const f = new File([b], (c.nom || 'carte').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') + '.' + ext, { type: b.type });
+    if (navigator.canShare({ files: [f] })) p.fichier = f;
+  }).catch(() => {});
+}
+function partagerCarte() {
+  const c = byId(selId);
+  if (!c) return;
+  if (!partage || partage.id !== c.id) preparerPartage(c);
+  const lien = ON_SITE ? 'https://basecarte.com' : location.href.split(/[?#]/)[0];
+  const data = partage.fichier ? { files: [partage.fichier], title: partage.titre } : { title: partage.titre, url: lien };
+  if (navigator.share) return navigator.share(data).catch(() => {});
+  navigator.clipboard?.writeText(lien).then(() => toast('Lien copié'), () => {});
 }
 
 /* Appui sur les boutons « verre » : grossit et s'éclaircit tout de suite, reste au moins 0,11 s,
@@ -1572,12 +1619,15 @@ async function start() {
   $('#btnSearch').innerHTML = ICON.search;
   $('#btnSearch').onclick = searchSheet;
   $('#btnCardMenu').innerHTML = ICON.dots;
+  $('#btnDone').innerHTML = ICON.close;
+  $('#btnShare').innerHTML = ICON.shareBig;
+  $('#btnShare').onclick = partagerCarte;
   document.querySelector('.share-ic').innerHTML = ICON.share;
   $('#btnAdd').onclick = catalogSheet;
   $('#btnAddEmpty').onclick = catalogSheet;
   $('#btnMenu').onclick = homeMenu;
   $('#btnDone').onclick = closeCard;
-  $('#btnCardMenu').onclick = cardMenu;
+  $('#btnCardMenu').onclick = cardGlassMenu;
   initFaceAnim();
   localStorage.removeItem('faceid-cred'); // ancienne version (clé d'accès)
   // Quand l'app passe en arrière-plan, la carte ouverte se referme (Face ID rejoué au retour).
