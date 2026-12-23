@@ -54,7 +54,6 @@ Object.assign(ICON, { // icônes Material d'Android
   // sans contact : rond plein et trois ondes
   gNfc: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="currentColor"/><g transform="translate(-1 0)" fill="none" stroke="var(--g-on-nfc)" stroke-width="1.8" stroke-linecap="round"><path d="M8.6 9.6a3.6 3.6 0 0 1 0 4.8"/><path d="M11.4 7.6a6.6 6.6 0 0 1 0 8.8"/><path d="M14.2 5.6a9.6 9.6 0 0 1 0 12.8"/></g></svg>',
   // logo Wallet redessiné (cartes verte, jaune, rouge dans la poche bleue)
-  gLogo: '<svg viewBox="0 0 370 316"><defs><clipPath id="gwc"><rect width="370" height="316" rx="52"/></clipPath></defs><g clip-path="url(#gwc)"><rect width="370" height="316" rx="52" fill="#34A853"/><rect y="48" width="370" height="268" rx="48" fill="#FBBC04"/><rect y="98" width="370" height="218" rx="48" fill="#EA4335"/><path d="M0 130 250 186Q285 194 310 172L340 145Q355 132 370 132V316H0Z" fill="#4285F4"/></g></svg>',
 });
 
 /* ---------- Petits outils ---------- */
@@ -1950,7 +1949,7 @@ async function start() {
     // En-tête de Google Wallet : logo à gauche, avatar à droite ; sous la carte « Approcher du lecteur » ;
     // en bas le bouton double « Voir plus | + »
     const top = $('.top');
-    top.prepend(h('div', { class: 'g-logo', role: 'img', 'aria-label': 'Wallet', html: ICON.gLogo }));
+    top.prepend(h('img', { class: 'g-logo', src: 'icons/android-logo.png?v=1', alt: 'Wallet', draggable: false }));
     top.append(h('button', { class: 'g-av', id: 'btnAv', 'aria-label': 'Compte et réglages', onclick: homeMenu }, h('span', { html: ICON.gPerson })));
     stackEl.after(h('div', { class: 'g-hold', id: 'gHold', hidden: true }, h('span', { class: 'g-nfc', html: ICON.gNfc }), 'Approcher du lecteur'));
     document.body.append(h('div', { class: 'g-fade' }), h('div', { class: 'g-fab', id: 'gFab' },

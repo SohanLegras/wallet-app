@@ -607,8 +607,7 @@ html.android {
 }
 .android .top h1, .android .top .actions { display: none; }
 .android body.detail .top { opacity: 0; transition: opacity .15s; }
-.android .g-logo { display: block; width: 32px; height: 27px; }
-.android .g-logo svg { width: 100%; height: 100%; }
+.android .g-logo { display: block; width: 32px; height: auto; -webkit-user-drag: none; user-select: none; }
 .android .g-av {
   display: grid; place-items: center; position: relative; width: 40px; height: 40px; border-radius: 50%;
   background: conic-gradient(#4285f4 0 30%, #34a853 0 55%, #fbbc04 0 75%, #ea4335 0);
@@ -791,7 +790,7 @@ html.android {
   -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 2px 8px rgba(0, 0, 0, .15); font-family: var(--g-font);
 }
 .android #hint b { color: var(--g-on); font-weight: 500; }
-.android .hint-ic { background-image: url(icons/android-192.png?v=1); border-radius: 50%; }
+.android .hint-ic { background-image: url(icons/android-192.png?v=2); border-radius: 50%; }
 .android .hint-x { background: var(--g-surf2); }
 .android .empty h2 { font: 400 24px/32px var(--g-font); }
 .android .empty-card { border-color: var(--g-outline); border-radius: 14px; }
