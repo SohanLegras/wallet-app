@@ -149,14 +149,19 @@ let CW = 358, CH = 226, PEEK = 60, ST = 0, SB = 0, DETAIL_TOP = 0;
 // App installée sur l'écran d'accueil : en-tête placé exactement comme l'app Cartes (boutons au ras de la barre
 // d'état). Dans Safari : 20 pt plus bas, hors du flou qu'iOS dessine sous la barre d'état.
 const STANDALONE = !!(navigator.standalone || matchMedia('(display-mode: standalone)').matches);
-const hautEntete = () => (STANDALONE ? Math.max(ST, 15) : Math.max(ST + 20, 15));
+// Lu sur l'en-tête lui-même : au lancement de l'app installée, iOS donne la hauteur de la barre d'état
+// un peu tard (le CSS se met à jour, une valeur gardée en JS resterait à 0).
+const hautEntete = () => parseFloat(getComputedStyle($('.top')).paddingTop) || (STANDALONE ? Math.max(ST, 15) : Math.max(ST + 20, 15));
+function insets() {
+  const cs = getComputedStyle($('#probe'));
+  ST = parseFloat(cs.paddingTop) || 0;
+  SB = parseFloat(cs.paddingBottom) || 0;
+}
 function measure() {
   CW = Math.min(innerWidth, 520) - 48; // 24 pt de marge, mesuré sur l'app Cartes d'iOS 26
   CH = Math.round(CW / 1.586);
   PEEK = Math.round(CH * .24); // mesuré sur l'image officielle Apple : 52,6 pt visibles par carte sur 219 pt de haut (24 %)
-  const cs = getComputedStyle($('#probe'));
-  ST = parseFloat(cs.paddingTop) || 0;
-  SB = parseFloat(cs.paddingBottom) || 0;
+  insets();
   document.documentElement.style.setProperty('--cw', CW + 'px');
   document.documentElement.style.setProperty('--ch', CH + 'px');
 }
@@ -220,6 +225,7 @@ function layout() {
     return;
   }
   // Mode détail : la carte choisie en haut, les autres rangées en bas de l'écran.
+  insets();
   const base = stackEl.getBoundingClientRect().top;
   // Carte ouverte : pendant Face ID, au milieu (Face ID et la coche au-dessus) ; une fois validée, elle remonte en haut
   // et son historique s'affiche dessous (s'il y en a un).
@@ -412,11 +418,19 @@ function endGesture(e) {
 }
 addEventListener('pointerup', endGesture);
 // Carte ouverte : toucher n'importe où ailleurs la referme (comme le bouton « Terminé », qui n'existe plus)
-document.addEventListener('click', e => {
-  if (mode !== 'detail' || locked) return;
-  if (e.target.closest('.slot, .sheet, .backdrop, .aslayer, .gmlayer, .srch, .toast, #detail .group')) return;
+// Sur iPhone, toucher une zone noire vide ne déclenche pas toujours de « click » : on repère le toucher
+// lui-même (doigt posé puis levé sans glisser).
+let tapHors = null;
+document.addEventListener('pointerdown', e => {
+  tapHors = mode === 'detail' && !locked && !e.target.closest('.slot, .sheet, .backdrop, .aslayer, .gmlayer, .srch, .toast, #detail .group')
+    ? { x: e.clientX, y: e.clientY, t: Date.now() } : null;
+}, { passive: true });
+document.addEventListener('pointerup', e => {
+  const t = tapHors; tapHors = null;
+  if (!t || mode !== 'detail' || locked) return;
+  if (Math.hypot(e.clientX - t.x, e.clientY - t.y) > 10 || Date.now() - t.t > 600) return; // c'était un glissé
   closeCard();
-});
+}, { passive: true });
 addEventListener('pointercancel', endGesture);
 document.addEventListener('touchmove', e => {
   if (g && (g.dragging || (mode === 'detail' && g.id === selId))) e.preventDefault();

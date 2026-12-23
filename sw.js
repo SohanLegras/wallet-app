@@ -1,6 +1,6 @@
 // Mode hors ligne + mises à jour immédiates.
 // Change VERSION à chaque mise à jour.
-const VERSION = 'wallet-v29';
+const VERSION = 'wallet-v30';
 const IMG = 'wallet-images'; // visuels des cartes venant de basecarte.com
 // Portée : '/wallet-app/' sur GitHub Pages, '/wallet' sur basecarte.com (fichiers dans /wallet/)
 const SCOPE = new URL(self.registration.scope).pathname;
