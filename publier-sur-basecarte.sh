@@ -10,14 +10,15 @@ DEST="../serveur/public"
 
 rm -rf "$DEST/wallet"
 mkdir -p "$DEST/wallet"
-cp -R index.html style.css app.js catalogue.js manifest.webmanifest lib icons "$DEST/wallet/"
+cp -R index.html style.css app.js catalogue.js manifest.webmanifest manifest-android.webmanifest lib icons "$DEST/wallet/"
 cp sw.js "$DEST/wallet-sw.js"
 
 # Mode site : chemins relatifs résolus depuis /wallet/
 perl -0pi -e 's|<head>\n|<head>\n<base href="/wallet/">\n|' "$DEST/wallet/index.html"
 # L'app installée s'ouvre sur /wallet et reste dans /wallet
-perl -0pi -e 's|"start_url": "\./"|"start_url": "/wallet"|; s|"scope": "\./"|"scope": "/wallet"|' "$DEST/wallet/manifest.webmanifest"
+perl -0pi -e 's|"start_url": "\./"|"start_url": "/wallet"|; s|"scope": "\./"|"scope": "/wallet"|' "$DEST/wallet/manifest.webmanifest" "$DEST/wallet/manifest-android.webmanifest"
 
 grep -q '<base href="/wallet/">' "$DEST/wallet/index.html"
 grep -q '"start_url": "/wallet"' "$DEST/wallet/manifest.webmanifest"
+grep -q '"start_url": "/wallet"' "$DEST/wallet/manifest-android.webmanifest"
 echo "Copié dans $DEST/wallet (+ wallet-sw.js)"

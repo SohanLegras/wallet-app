@@ -43,6 +43,20 @@ const ICON = {
   share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M8 11H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2"/></svg>',
 };
 
+// Android : habillage Google Wallet (classe posée dans index.html, avant le premier affichage)
+const ANDROID = document.documentElement.classList.contains('android');
+Object.assign(ICON, { // icônes Material d'Android
+  gBack: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>',
+  gMore: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>',
+  gAdd: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>',
+  gClose: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>',
+  gPerson: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>',
+  // sans contact : rond plein et trois ondes
+  gNfc: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="currentColor"/><g transform="translate(-1 0)" fill="none" stroke="var(--g-on-nfc)" stroke-width="1.8" stroke-linecap="round"><path d="M8.6 9.6a3.6 3.6 0 0 1 0 4.8"/><path d="M11.4 7.6a6.6 6.6 0 0 1 0 8.8"/><path d="M14.2 5.6a9.6 9.6 0 0 1 0 12.8"/></g></svg>',
+  // logo Wallet redessiné (cartes verte, jaune, rouge dans la poche bleue)
+  gLogo: '<svg viewBox="0 0 370 316"><defs><clipPath id="gwc"><rect width="370" height="316" rx="52"/></clipPath></defs><g clip-path="url(#gwc)"><rect width="370" height="316" rx="52" fill="#34A853"/><rect y="48" width="370" height="268" rx="48" fill="#FBBC04"/><rect y="98" width="370" height="218" rx="48" fill="#EA4335"/><path d="M0 130 250 186Q285 194 310 172L340 145Q355 132 370 132V316H0Z" fill="#4285F4"/></g></svg>',
+});
+
 /* ---------- Petits outils ---------- */
 const $ = s => document.querySelector(s);
 function h(tag, props, ...kids) {
@@ -164,6 +178,12 @@ function measure() {
   CW = Math.min(innerWidth, 520) - 48; // 24 pt de marge, mesuré sur l'app Cartes d'iOS 26
   CH = Math.round(CW / 1.586);
   PEEK = Math.round(CH * .24); // mesuré sur l'image officielle Apple : 52,6 pt visibles par carte sur 219 pt de haut (24 %)
+  if (ANDROID) { // Google Wallet (captures d'un Pixel) : carte à 80,6 % de la largeur, voisines décalées de 11,8 % derrière
+    CW = Math.round(Math.min(innerWidth * .806, 440));
+    CH = Math.round(CW / 1.586);
+    GSX = Math.round(Math.min(innerWidth * .118, 64));
+    GOFF = Math.round(innerWidth / 2 + CW / 2 + 16);
+  }
   insets();
   document.documentElement.style.setProperty('--cw', CW + 'px');
   document.documentElement.style.setProperty('--ch', CH + 'px');
@@ -208,11 +228,13 @@ function renderStack() {
     slots.set(c.id, s);
   }
   $('#empty').hidden = state.cartes.length > 0;
+  $('#gHold')?.toggleAttribute('hidden', !state.cartes.length);
   layout();
   requestAnimationFrame(() => requestAnimationFrame(() => slots.forEach(s => s.classList.remove('nosnap'))));
 }
 
 function layout() {
+  if (ANDROID) return gLayout();
   const list = state.cartes;
   const n = list.length;
   stackEl.style.height = n ? ((n - 1) * PEEK + CH + 10) + 'px' : '0';
@@ -259,15 +281,23 @@ function layout() {
   d.style.bottom = (j ? innerHeight - botY + 12 : 0) + 'px';
 }
 
+let carteRet = null;
 function openCard(id) {
   selId = id;
   mode = 'detail';
+  if (ANDROID) {
+    cancelAnimationFrame(gAnim); gAvecTransition();
+    const i = state.cartes.findIndex(c => c.id === id);
+    if (i >= 0) gPos = i;
+    carteRet ||= retourOuvrir(() => { carteRet = null; closeCard(); });
+  }
   slots.forEach(s => { s.firstChild.style.transform = ''; });
   document.body.classList.add('detail');
   buildDetail();
   layout();
 }
 function closeCard() {
+  if (carteRet) { const e = carteRet; carteRet = null; retourFermer(e); }
   clearHud();
   locked = false;
   document.body.classList.remove('locked');
@@ -296,7 +326,7 @@ let locked = false;
 let hudTimers = [];
 
 function tapCard(id) {
-  if (FACE.off) return openCard(id);
+  if (ANDROID || FACE.off) return openCard(id);
   locked = true;
   document.body.classList.add('locked');
   openCard(id);
@@ -367,7 +397,7 @@ function toast(msg) {
 
 /* Écartement des cartes quand on tire la liste vers le bas */
 $('#scroller').addEventListener('scroll', e => {
-  if (mode !== 'stack') return;
+  if (mode !== 'stack' || ANDROID) return;
   const pull = Math.max(0, -e.target.scrollTop);
   state.cartes.forEach((c, i) => {
     const card = slots.get(c.id)?.firstChild;
@@ -381,7 +411,7 @@ $('#scroller').addEventListener('scroll', e => {
 let g = null;
 stackEl.addEventListener('pointerdown', e => {
   const slot = e.target.closest('.slot');
-  if (!slot || g) return;
+  if (ANDROID || !slot || g) return;
   g = { id: slot.dataset.id, slot, pid: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false };
   if (mode === 'stack') {
     g.timer = setTimeout(() => startReorder(g), 430);
@@ -435,7 +465,7 @@ addEventListener('pointerup', endGesture);
 // lui-même (doigt posé puis levé sans glisser).
 let tapHors = null;
 document.addEventListener('pointerdown', e => {
-  tapHors = mode === 'detail' && !locked && !e.target.closest('.slot, .sheet, .backdrop, .aslayer, .gmlayer, .srch, .toast, #detail .group, #dtop .dt')
+  tapHors = !ANDROID && mode === 'detail' && !locked && !e.target.closest('.slot, .sheet, .backdrop, .aslayer, .gmlayer, .srch, .toast, #detail .group, #dtop .dt')
     ? { x: e.clientX, y: e.clientY, t: Date.now() } : null;
 }, { passive: true });
 document.addEventListener('pointerup', e => {
@@ -496,7 +526,10 @@ function buildDetail() {
   if (c.type === 'bancaire') {
     // Seulement l'historique, et seulement s'il existe (le solde se modifie depuis ••• de l'accueil)
     const list = sortTx(c.tx);
-    if (list.length) {
+    if (list.length && ANDROID) {
+      box.append(h('h3', { class: 'g-sec' }, c.histTitre || 'Transactions'));
+      box.append(h('div', { class: 'g-list' }, list.map(t => gTxRow(t, () => editTx(c, t)))));
+    } else if (list.length) {
       box.append(h('div', { class: 'sec-h' }, h('h3', null, c.histTitre || 'Dernières transactions')));
       box.append(h('div', { class: 'group' }, list.map(t => txRow(t, () => editTx(c, t)))));
     }
@@ -517,7 +550,7 @@ function sheet({ title, left = 'Annuler', right, onRight, body }) {
   const back = h('div', { class: 'backdrop' });
   const rightBtn = right ? h('button', { class: 'r', onclick: () => onRight?.() }, right) : h('span');
   const croix = left === 'Annuler' || left === 'Fermer';
-  const leftBtn = croix ? h('button', { class: 'l x', 'aria-label': left, html: ICON.close, onclick: () => close() }) : h('button', { class: 'l', onclick: () => close() }, left);
+  const leftBtn = croix ? h('button', { class: 'l x', 'aria-label': left, html: ANDROID ? ICON.gClose : ICON.close, onclick: () => close() }) : h('button', { class: 'l', onclick: () => close() }, left);
   const nav = h('div', { class: 'nav' }, leftBtn, h('div', { class: 'ttl' }, title || ''), rightBtn);
   const content = h('div', { class: 'sheet-body' });
   const el = h('div', { class: 'sheet' }, h('div', { class: 'grab' }), nav, content);
@@ -528,7 +561,9 @@ function sheet({ title, left = 'Annuler', right, onRight, body }) {
     set(title2, node) { if (title2 != null) nav.querySelector('.ttl').textContent = title2; content.innerHTML = ''; content.append(node); content.scrollTop = 0; },
     close,
   };
+  let ret = retourOuvrir(() => { ret = null; close(); });
   function close() {
+    if (ret) { const e = ret; ret = null; retourFermer(e); }
     el.classList.remove('open', 'drag'); el.style.transform = '';
     back.classList.remove('open');
     document.activeElement?.blur?.();
@@ -548,6 +583,7 @@ function sheet({ title, left = 'Annuler', right, onRight, body }) {
 }
 
 function actionSheet(message, actions) {
+  if (ANDROID) return gDialog(message, actions);
   const layer = h('div', { class: 'aslayer' });
   const close = () => { layer.classList.remove('open'); setTimeout(() => layer.remove(), 400); };
   layer.append(h('div', { class: 'as' },
@@ -562,6 +598,7 @@ function actionSheet(message, actions) {
 /* Menu « verre » d'iOS 26 : il sort de la capsule ••• en se déformant (flou → net, petit rebond)
    et y rentre à la fermeture. Mesures et minutage relevés image par image sur l'app Cartes. */
 function glassMenu(anchor, titre, items) {
+  if (ANDROID) return gMenu(anchor, items);
   const r = anchor.getBoundingClientRect();
   const W = Math.min(249, innerWidth - 16);
   const right = Math.max(8, innerWidth - r.right - 7.3);
@@ -596,8 +633,9 @@ function cardGlassMenu() {
   const c = byId(selId);
   if (!c) return;
   const banc = c.type === 'bancaire';
-  glassMenu($('#dtop .capsule'), null, [
+  glassMenu(ANDROID ? $('#btnCardMenu') : $('#dtop .capsule'), null, [
     { label: 'Détails de la carte', icon: ICON.mInfo, run: cardMenu },
+    ANDROID ? { label: 'Partager', run: partagerCarte } : null,
     banc ? { label: 'Personnaliser le solde', icon: ICON.mEuro, run: () => editSolde(c) } : null,
     banc ? { label: 'Personnaliser l’historique', icon: ICON.mList, run: () => historySheet(c) } : null,
     banc ? { label: 'Générer un historique', icon: ICON.mRedo, run: () => genererPour(c) } : null,
@@ -1344,6 +1382,7 @@ function upgradeSheet(id) {
 /* ---------- Recherche (loupe) ---------- */
 /* Recherche plein écran d'iOS 26 : « Suggestions » en haut, champ et rond ✕ en bas (au-dessus du clavier). */
 function searchSheet() {
+  if (ANDROID) return voirPlus();
   const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const input = h('input', { type: 'search', placeholder: 'Rechercher dans Wallet', autocomplete: 'off', enterKeyHint: 'search', 'aria-label': 'Rechercher' });
   const res = h('div', { class: 'srch-res' });
@@ -1593,7 +1632,7 @@ function autoUpdate() {
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
   const hadController = !!navigator.serviceWorker.controller;
   let pending = false;
-  const busy = () => document.querySelector('.sheet, .aslayer, .gmlayer, .srch') || locked;
+  const busy = () => document.querySelector('.sheet, .aslayer, .gmlayer, .srch, .gpage, .gm3layer, .gdlg') || locked;
   const reloadWhenFree = () => {
     if (!busy()) return location.reload();
     pending = true;
@@ -1613,12 +1652,12 @@ function autoUpdate() {
 /* ---------- Menu « ••• » de l'accueil ---------- */
 function homeMenu() {
   const compte = localStorage.getItem('compte');
-  glassMenu($('.capsule'), null, [
+  glassMenu(ANDROID ? $('#btnAv') : $('.capsule'), null, [
     ON_SITE && !compte ? { label: 'Se connecter', icon: ICON.mPerson, run: loginSheet } : null,
     { label: 'Personnaliser le solde', icon: ICON.mEuro, run: () => pickCard('Solde', editSolde) },
     { label: 'Personnaliser l’historique', icon: ICON.mList, run: () => pickCard('Historique', historySheet) },
     { label: 'Générer un historique', icon: ICON.mRedo, run: () => pickCard('Générer un historique', c => genererPour(c)) },
-    FACE.off
+    ANDROID ? null : FACE.off
       ? { label: 'Activer Face ID', icon: ICON.mFace, now: true, run: () => reglerFace(true) }
       : { label: 'Désactiver Face ID', icon: ICON.mFace, red: true, now: true, run: () => reglerFace(false) },
     ON_SITE && compte ? { label: 'Se déconnecter', icon: ICON.mOut, red: true, run: logout } : null,
@@ -1655,6 +1694,240 @@ function installHint() {
   $('#hintX').onclick = () => { $('#hint').hidden = true; localStorage.setItem('hint-vu', '1'); };
 }
 
+/* =========================================================
+   Android : copie de Google Wallet (refonte de 2026, déployée à tous en mai 2026)
+   Relevé sur des captures d'un Pixel et sur les images de Google : logo en haut à gauche, avatar à droite,
+   carte de paiement au centre avec ses voisines qui dépassent derrière, « Approcher du lecteur » dessous,
+   bouton double « Voir plus | + » en bas, page « Voir plus » avec recherche, transactions et cartes.
+   ========================================================= */
+
+/* Le bouton (ou geste) Retour d'Android ferme ce qui est ouvert au lieu de quitter l'app */
+const RETOUR = { pile: [], ignorer: 0 };
+function retourOuvrir(fermer) {
+  if (!ANDROID) return null;
+  const e = { fermer };
+  RETOUR.pile.push(e);
+  history.pushState({ wallet: RETOUR.pile.length }, '');
+  return e;
+}
+function retourFermer(e) { // fermé depuis l'app : on retire son étape de l'historique
+  const i = RETOUR.pile.indexOf(e);
+  if (i < 0) return;
+  RETOUR.pile.splice(i, 1);
+  RETOUR.ignorer++;
+  history.back();
+}
+function retourPop() {
+  if (RETOUR.ignorer) { RETOUR.ignorer--; return; }
+  RETOUR.pile.pop()?.fermer();
+}
+
+/* Carrousel : la carte suit le doigt, sort de l'écran puis revient se ranger derrière ; la suivante grandit à sa place */
+let gPos = 0, gAnim = 0, GSX = 48, GOFF = 400;
+const gSansTransition = () => slots.forEach(s => { s.style.transition = 'none'; });
+const gAvecTransition = () => slots.forEach(s => { s.style.transition = ''; });
+function gPlace(pos, dir = 0) {
+  state.cartes.forEach((c, i) => {
+    const s = slots.get(c.id);
+    if (!s) return;
+    const k = i - pos, a = Math.abs(k), sg = k < 0 ? -1 : 1;
+    let x, sc = 1 - .15 * Math.min(a, 1);
+    if (a <= 1 && dir && sg === -dir) x = sg * (a <= .5 ? a * 2 * GOFF : GOFF - (a - .5) * 2 * (GOFF - GSX)); // celle qui s'en va
+    else if (a <= 1) x = k * GSX;
+    else { x = sg * GSX; sc = .85 - .1 * Math.min(a - 1, 1); } // les autres, cachées derrière les voisines
+    s.style.transform = `translate3d(${x.toFixed(1)}px,0,0) scale(${sc.toFixed(4)})`;
+    s.style.zIndex = 100 - Math.round(a * 10);
+    s.style.opacity = a >= 2 ? 0 : 1;
+    s.classList.remove('sel');
+  });
+}
+function gAller(i, g0 = Math.round(gPos)) {
+  cancelAnimationFrame(gAnim);
+  const de = gPos, d = Math.abs(i - de);
+  const dir = Math.abs(i - g0) > 1 ? 0 : Math.sign(i - g0) || Math.sign(de - g0);
+  const dur = d < .005 ? 0 : 330 + 170 * Math.min(d, 1), t0 = performance.now();
+  gSansTransition();
+  const pas = now => {
+    const t = dur ? Math.min(1, (now - t0) / dur) : 1;
+    gPos = de + (i - de) * (1 - Math.pow(1 - t, 3));
+    gPlace(gPos, dir);
+    if (t < 1) gAnim = requestAnimationFrame(pas);
+    else { gPos = i; gPlace(i, 0); requestAnimationFrame(gAvecTransition); }
+  };
+  gAnim = requestAnimationFrame(pas);
+}
+function gLayout() {
+  const n = state.cartes.length;
+  stackEl.style.height = n ? (CH + 4) + 'px' : '0';
+  gPos = clamp(Math.round(gPos), 0, Math.max(0, n - 1));
+  if (mode === 'stack') return gPlace(gPos, 0);
+  // Carte ouverte : en haut, un peu plus grande (16 dp de marge), sous la barre retour / ⋮ ; les autres s'effacent
+  insets();
+  const base = stackEl.getBoundingClientRect().top;
+  const haut = ST + 72;
+  const k = Math.min(innerWidth - 32, 520) / CW;
+  state.cartes.forEach(c => {
+    const s = slots.get(c.id);
+    if (!s) return;
+    if (c.id !== selId) { s.style.opacity = 0; s.classList.remove('sel'); return; }
+    s.style.transform = `translate3d(0,${(haut - base - CH * (1 - k) / 2).toFixed(1)}px,0) scale(${k.toFixed(4)})`;
+    s.style.zIndex = 100;
+    s.style.opacity = 1;
+    s.classList.add('sel');
+  });
+  const d = $('#detail');
+  d.style.top = Math.round(haut + CH * k + 24) + 'px';
+  d.style.bottom = '0px';
+}
+let gG = null;
+stackEl.addEventListener('pointerdown', e => {
+  if (!ANDROID || mode !== 'stack' || gG) return;
+  const slot = e.target.closest('.slot');
+  if (!slot) return;
+  cancelAnimationFrame(gAnim);
+  const now = performance.now();
+  gG = { pid: e.pointerId, x0: e.clientX, y0: e.clientY, p0: gPos, g0: Math.round(gPos), id: slot.dataset.id, axis: null, moved: false, vx: 0, lx: e.clientX, lt: now };
+});
+addEventListener('pointermove', e => {
+  const G = gG;
+  if (!G || e.pointerId !== G.pid) return;
+  const dx = e.clientX - G.x0, dy = e.clientY - G.y0;
+  if (!G.axis && Math.hypot(dx, dy) > 8) { G.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'; G.moved = true; }
+  if (G.axis !== 'x') return;
+  const now = performance.now();
+  G.vx = G.vx * .6 + (e.clientX - G.lx) / Math.max(1, now - G.lt) * .4;
+  G.lx = e.clientX; G.lt = now;
+  const n = state.cartes.length;
+  let p = G.p0 - dx / (2 * GOFF);
+  if (p < 0) p *= .3; else if (p > n - 1) p = n - 1 + (p - n + 1) * .3; // résistance aux deux bouts
+  gPos = p;
+  gSansTransition();
+  gPlace(gPos, Math.sign(gPos - G.g0));
+});
+function gFin(e) {
+  const G = gG;
+  if (!G || e.pointerId !== G.pid) return;
+  gG = null;
+  if (!G.moved) {
+    if (e.type !== 'pointerup') return gAller(G.g0);
+    const i = state.cartes.findIndex(c => c.id === G.id);
+    if (i === Math.round(gPos)) { gPos = i; tapCard(G.id); } else gAller(i);
+    return;
+  }
+  if (G.axis !== 'x') return;
+  const d = gPos - G.g0;
+  let cible = G.g0;
+  if (d > .1 || G.vx < -.3) cible = G.g0 + 1;
+  else if (d < -.1 || G.vx > .3) cible = G.g0 - 1;
+  gAller(clamp(cible, 0, state.cartes.length - 1), G.g0);
+}
+addEventListener('pointerup', gFin);
+addEventListener('pointercancel', gFin);
+
+/* Ligne de transaction (carte ouverte et page « Voir plus ») */
+function gTxRow(t, onclick, carte) {
+  const quand = relDate(t.date) + (t.heure ? ', ' + t.heure : '');
+  return h('button', { class: 'g-row', onclick },
+    h('div', { class: 'grow' }, h('div', { class: 'g-t1' }, t.nom || 'Transaction'),
+      h('div', { class: 'g-t2' }, t.attente ? 'En attente · ' + quand : quand),
+      carte ? h('div', { class: 'g-t2' }, (carte.last4 ? '••' + carte.last4 + ' · ' : '') + (carte.nom || 'Carte'))
+        : t.detail ? h('div', { class: 'g-t2' }, t.detail) : null),
+    h('div', { class: 'g-amt' + (t.montant < 0 ? ' plus' : '') }, (t.montant < 0 ? '+' : '') + euro.format(Math.abs(t.montant || 0))));
+}
+
+/* Menu Material (avatar et ⋮) : s'ouvre par-dessus le bouton, depuis son coin */
+function gMenu(anchor, items) {
+  const r = anchor.getBoundingClientRect();
+  const layer = h('div', { class: 'gm3layer' });
+  let ret = null, fini = false;
+  const close = then => {
+    if (fini) return; fini = true;
+    if (ret) { const e = ret; ret = null; retourFermer(e); }
+    layer.classList.remove('open');
+    setTimeout(() => { layer.remove(); then?.(); }, 160);
+  };
+  const menu = h('div', { class: 'gm3', role: 'menu' }, items.map(it => h('button', { class: 'gm3-i' + (it.red ? ' red' : ''), role: 'menuitem',
+    onclick: e => { e.stopPropagation(); close(() => it.run()); } }, it.label)));
+  menu.style.top = Math.max(8, r.top) + 'px';
+  menu.style.right = Math.max(8, innerWidth - r.right) + 'px';
+  layer.addEventListener('click', e => { if (e.target === layer) close(); });
+  layer.append(menu);
+  document.body.append(layer);
+  ret = retourOuvrir(() => { ret = null; close(); });
+  requestAnimationFrame(() => requestAnimationFrame(() => layer.classList.add('open')));
+  return { close };
+}
+
+/* Boîte de dialogue Material (remplace la feuille d'actions d'iOS) */
+function gDialog(message, actions) {
+  const layer = h('div', { class: 'gdlg' });
+  let ret = null, fini = false;
+  const close = then => {
+    if (fini) return; fini = true;
+    if (ret) { const e = ret; ret = null; retourFermer(e); }
+    layer.classList.remove('open');
+    setTimeout(() => { layer.remove(); then?.(); }, 200);
+  };
+  layer.append(h('div', { class: 'gdlg-box', role: 'dialog' },
+    h('div', { class: 'gdlg-t' }, message || 'Confirmer ?'),
+    h('div', { class: 'gdlg-b' }, h('button', { onclick: () => close() }, 'Annuler'),
+      actions.map(a => h('button', { class: a.cls || '', onclick: () => { if (a.direct) { close(); a.run(); } else close(a.run); } }, a.label)))));
+  layer.addEventListener('click', e => { if (e.target === layer) close(); });
+  document.body.append(layer);
+  ret = retourOuvrir(() => { ret = null; close(); });
+  requestAnimationFrame(() => requestAnimationFrame(() => layer.classList.add('open')));
+}
+
+/* Page « Voir plus » : recherche, toutes les transactions, toutes les cartes */
+function voirPlus() {
+  const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const input = h('input', { type: 'search', placeholder: 'Rechercher dans Wallet', autocomplete: 'off', enterKeyHint: 'search', 'aria-label': 'Rechercher dans Wallet' });
+  const res = h('div', { class: 'gp-res' });
+  let ret = null, tout = false, fini = false;
+  const page = h('div', { class: 'gpage' },
+    h('div', { class: 'gp-bar' }, h('button', { 'aria-label': 'Retour', html: ICON.gBack, onclick: () => close() }), input),
+    res);
+  function close(then) {
+    if (fini) return; fini = true;
+    if (ret) { const e = ret; ret = null; retourFermer(e); }
+    input.blur();
+    page.classList.remove('open');
+    setTimeout(() => { page.remove(); then?.(); }, 220);
+  }
+  const ouvrir = c => close(() => {
+    const i = state.cartes.indexOf(c);
+    if (i < 0) return;
+    gPos = i; layout();
+    tapCard(c.id);
+  });
+  const draw = () => {
+    const q = norm(input.value.trim());
+    res.innerHTML = '';
+    const tx = state.cartes.flatMap(c => (c.tx || []).map(t => [c, t]))
+      .filter(([c, t]) => !q || norm(t.nom).includes(q) || norm(t.detail).includes(q) || norm(c.nom).includes(q))
+      .sort((a, b) => (b[1].date || '').localeCompare(a[1].date || '') || (b[1].heure || '').localeCompare(a[1].heure || ''));
+    const cartes = state.cartes.filter(c => !q || norm(c.nom).includes(q));
+    if (tx.length) {
+      const n = tout ? 300 : q ? 20 : 3;
+      res.append(h('h3', { class: 'g-sec' }, 'Transactions'), h('div', { class: 'g-list' },
+        tx.slice(0, n).map(([c, t]) => gTxRow(t, () => ouvrir(c), c)),
+        tx.length > n && !tout ? h('button', { class: 'g-row g-more', onclick: () => { tout = true; draw(); } }, 'Voir plus de transactions') : null));
+    }
+    if (cartes.length) {
+      res.append(h('h3', { class: 'g-sec' }, 'Cartes'), h('div', { class: 'g-list' }, cartes.map(c => h('button', { class: 'g-row', onclick: () => ouvrir(c) },
+        h('div', { class: 'pick-card' }, face(c)),
+        h('div', { class: 'grow' }, h('div', { class: 'g-t1' }, c.nom || TYPES[c.type]),
+          h('div', { class: 'g-t2' }, c.type === 'bancaire' ? [c.sous, c.last4 && '•••• ' + c.last4].filter(Boolean).join(' · ') || TYPES.bancaire : TYPES[c.type]))))));
+    }
+    if (!tx.length && !cartes.length) res.append(h('p', { class: 'g-vide' }, q ? 'Aucun résultat' : 'Ton Wallet est vide.'));
+  };
+  input.addEventListener('input', () => { tout = false; draw(); });
+  draw();
+  document.body.append(page);
+  ret = retourOuvrir(() => { ret = null; close(); });
+  requestAnimationFrame(() => requestAnimationFrame(() => page.classList.add('open')));
+}
+
 /* ---------- Démarrage ---------- */
 async function start() {
   document.body.classList.toggle('app', STANDALONE);
@@ -1673,10 +1946,28 @@ async function start() {
   $('#btnMenu').onclick = homeMenu;
   $('#btnDone').onclick = closeCard;
   $('#btnCardMenu').onclick = cardGlassMenu;
-  initFaceAnim();
+  if (ANDROID) {
+    // En-tête de Google Wallet : logo à gauche, avatar à droite ; sous la carte « Approcher du lecteur » ;
+    // en bas le bouton double « Voir plus | + »
+    const top = $('.top');
+    top.prepend(h('div', { class: 'g-logo', role: 'img', 'aria-label': 'Wallet', html: ICON.gLogo }));
+    top.append(h('button', { class: 'g-av', id: 'btnAv', 'aria-label': 'Compte et réglages', onclick: homeMenu }, h('span', { html: ICON.gPerson })));
+    stackEl.after(h('div', { class: 'g-hold', id: 'gHold', hidden: true }, h('span', { class: 'g-nfc', html: ICON.gNfc }), 'Approcher du lecteur'));
+    document.body.append(h('div', { class: 'g-fade' }), h('div', { class: 'g-fab', id: 'gFab' },
+      h('button', { class: 'g-fab-l', onclick: voirPlus }, 'Voir plus'),
+      h('button', { class: 'g-fab-r', 'aria-label': 'Ajouter à Wallet', html: ICON.gAdd, onclick: catalogSheet })));
+    $('#btnDone').innerHTML = ICON.gBack;
+    $('#btnDone').setAttribute('aria-label', 'Retour');
+    $('#btnCardMenu').innerHTML = ICON.gMore;
+    addEventListener('popstate', retourPop);
+    matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', e => {
+      document.querySelector('meta[name=theme-color]').content = e.matches ? '#121316' : '#eeeff3';
+      document.querySelector('meta[name=color-scheme]').content = e.matches ? 'dark' : 'light';
+    });
+  } else initFaceAnim();
   localStorage.removeItem('faceid-cred'); localStorage.removeItem('faceid-cle'); // anciennes versions (clé d'accès)
   // Quand l'app passe en arrière-plan, la carte ouverte se referme (Face ID rejoué au retour).
-  document.addEventListener('visibilitychange', () => { if (document.hidden && !FACE.off && mode === 'detail') closeCard(); });
+  document.addEventListener('visibilitychange', () => { if (!ANDROID && document.hidden && !FACE.off && mode === 'detail') closeCard(); });
 
   measure();
   try {

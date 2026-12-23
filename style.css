@@ -569,3 +569,234 @@ body.detail.locked #dtop .capsule button { opacity: 0; filter: blur(5px); }
 .srch-field input::-webkit-search-cancel-button { display: none; }
 .srch-bar .circle { width: 48px; height: 48px; flex: none; }
 .srch-bar .circle svg { width: 17px; height: 17px; }
+
+/* =========================================================
+   Android : habillage Google Wallet (refonte de 2026)
+   Mesures relevées sur des captures d'un Pixel (écran de 412 dp) : logo 32 dp à 16 dp du bord,
+   avatar 40 dp, carte à 80,6 % de la largeur, haut de la carte à 86 dp de la barre d'état,
+   « Approcher du lecteur » 24 dp sous la carte, bouton double « Voir plus | + » de 56 dp en bas au centre.
+   Thème clair neutre des images de Google (#eeeff3), sombre si le téléphone est en mode sombre.
+   ========================================================= */
+html.android {
+  --g-bg: #eeeff3; --g-surf: #ffffff; --g-surf2: #e2e4ea; --g-sheet: #f7f8fb; --g-menu: #f7f8fb; --g-dlg: #f0f1f5; --g-fab: #fdfcff;
+  --g-on: #1b1c1f; --g-on2: #45474e; --g-outline: #c4c6cf;
+  --g-prim: #0b57d0; --g-on-prim: #ffffff; --g-prim-c: #d3e3fd; --g-on-prim-c: #041e49;
+  --g-nfc: #3b537e; --g-on-nfc: #ffffff; --g-err: #b3261e; --g-ok: #146c2e;
+  --g-state: rgba(27, 28, 31, .1); --g-scrim: rgba(0, 0, 0, .32); --g-inv: #2f3036; --g-on-inv: #f1f0f7;
+  --g-font: "Google Sans Flex", "Google Sans", "Google Sans Text", "Product Sans", Roboto, system-ui, sans-serif;
+  --bg: var(--g-bg); --cell: var(--g-surf); --cell2: var(--g-surf); --sep: #e2e3e9;
+  --l1: var(--g-on); --l2: var(--g-on2); --l3: #8e9099; --fill: var(--g-surf2);
+  --blue: var(--g-prim); --red: var(--g-err); --green: var(--g-ok);
+}
+@media (prefers-color-scheme: dark) {
+  html.android {
+    --g-bg: #121316; --g-surf: #1e1f23; --g-surf2: #2a2b30; --g-sheet: #1a1b1f; --g-menu: #26272c; --g-dlg: #26272c; --g-fab: #2a2b30;
+    --g-on: #e3e3e8; --g-on2: #c4c6cf; --g-outline: #44474e;
+    --g-prim: #a8c7fa; --g-on-prim: #062e6f; --g-prim-c: #0842a0; --g-on-prim-c: #d3e3fd;
+    --g-nfc: #a8c7fa; --g-on-nfc: #0b1d36; --g-err: #f2b8b5; --g-ok: #6dd58c;
+    --g-state: rgba(227, 227, 232, .12); --g-inv: #e3e3e8; --g-on-inv: #2f3036; --sep: #34353b;
+  }
+}
+.g-logo, .g-av, .g-hold, .g-fab, .g-fade { display: none; }
+.android body { font-family: var(--g-font); font-size: 16px; -webkit-font-smoothing: auto; }
+
+/* En-tête : logo Wallet à gauche, avatar (cercle aux 4 couleurs) à droite */
+.android .top, .android body.app .top {
+  margin: 0 16px; height: calc(var(--st) + 60px); padding-top: calc(var(--st) + 12px);
+  transition: opacity .25s .1s;
+}
+.android .top h1, .android .top .actions { display: none; }
+.android body.detail .top { opacity: 0; transition: opacity .15s; }
+.android .g-logo { display: block; width: 32px; height: 27px; }
+.android .g-logo svg { width: 100%; height: 100%; }
+.android .g-av {
+  display: grid; place-items: center; position: relative; width: 40px; height: 40px; border-radius: 50%;
+  background: conic-gradient(#4285f4 0 30%, #34a853 0 55%, #fbbc04 0 75%, #ea4335 0);
+}
+.android .g-av::before { content: ''; position: absolute; inset: 2px; border-radius: 50%; background: var(--g-bg); }
+.android .g-av span { position: relative; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; background: #5f8fd8; color: #dce8fb; }
+.android .g-av span svg { width: 28px; height: 28px; margin-top: 7px; }
+.android .g-av:active span { filter: brightness(.9); }
+
+/* Carrousel : carte au centre, voisines réduites à 85 % qui dépassent derrière */
+.android .stack { width: 100%; margin-top: 25px; }
+.android .slot { left: calc(50% - var(--cw) / 2); transform-origin: 50% 50%; transition: transform .5s cubic-bezier(.2, 0, 0, 1), opacity .3s; }
+.android .slot.nosnap { transition: none; }
+.android .card, .android body.detail .slot.sel .card { box-shadow: 0 1px 3px rgba(0, 0, 0, .16), 0 6px 18px rgba(0, 0, 0, .12); }
+.android .slot:active .card { filter: brightness(.97); }
+
+/* « Approcher du lecteur » */
+.android .g-hold {
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  margin-top: 14px; height: 24px; color: var(--g-on); font: 500 16px/24px var(--g-font); letter-spacing: .1px;
+  transition: opacity .25s .1s;
+}
+.android .g-nfc { width: 20px; height: 20px; color: var(--g-nfc); }
+.android .g-nfc svg { width: 20px; height: 20px; }
+.android body.detail .g-hold { opacity: 0; transition: opacity .12s; }
+.android .foot { height: calc(var(--sb) + 110px); }
+
+/* Bouton double « Voir plus | + » (bouton scindé de Material 3 Expressive) */
+.android .g-fab {
+  display: flex; gap: 2px; position: fixed; left: 50%; bottom: calc(var(--sb) + 20px); z-index: 30;
+  transform: translateX(-50%); transition: opacity .25s .1s, transform .4s .1s cubic-bezier(.2, 0, 0, 1);
+}
+.android .g-fab button {
+  height: 56px; background: var(--g-fab); color: var(--g-on);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .2), 0 4px 10px rgba(0, 0, 0, .12);
+  transition: background-color .15s, border-radius .2s;
+}
+.android .g-fab-l { padding: 0 22px 0 26px; border-radius: 28px 6px 6px 28px; font: 500 16px/24px var(--g-font); white-space: nowrap; }
+.android .g-fab-r { width: 58px; border-radius: 6px 28px 28px 6px; display: grid; place-items: center; }
+.android .g-fab-r svg { width: 24px; height: 24px; }
+.android .g-fab button:active { background: color-mix(in srgb, var(--g-fab) 88%, var(--g-on)); }
+.android .g-fab-l:active { border-radius: 28px 14px 14px 28px; }
+.android .g-fab-r:active { border-radius: 14px 28px 28px 14px; }
+.android body.detail .g-fab { opacity: 0; pointer-events: none; transform: translate(-50%, 24px); transition: opacity .15s, transform .2s; }
+.android .g-fade {
+  display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 29; height: calc(var(--sb) + 110px);
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--g-bg) 0%, transparent), var(--g-bg) 72%); pointer-events: none;
+  transition: opacity .25s;
+}
+.android body.detail .g-fade { opacity: 0; }
+
+/* Carte ouverte : barre du haut (retour à gauche, ⋮ à droite) */
+.android #dtop, .android body.app #dtop {
+  left: 0; right: 0; height: calc(var(--st) + 64px); padding: var(--st) 4px 0;
+}
+.android #dtop .circle, .android #dtop .capsule {
+  width: 48px; height: 48px; border-radius: 50%; background: none !important; box-shadow: none !important;
+  -webkit-backdrop-filter: none; backdrop-filter: none; color: var(--g-on);
+}
+.android #dtop .circle svg, .android #dtop .capsule svg { width: 24px; height: 24px; }
+.android #btnShare { display: none; }
+.android #dtop .capsule button { width: 48px; color: var(--g-on); border-radius: 50%; }
+.android #dtop .x, .android #dtop .capsule button { opacity: 0; filter: none; transform: none; transition: opacity .12s; }
+.android body.detail #dtop .x, .android body.detail #dtop .capsule button { opacity: 1; filter: none; transform: none; transition: opacity .25s .18s; }
+.android .circle.press, .android .capsule.press, .android #dtop .capsule button:active { transform: none !important; background: var(--g-state) !important; }
+.android #detail .inner { width: auto; margin: 0 16px; padding-bottom: 32px; }
+.android body.detail #detail { transition: opacity .3s .2s, transform .45s .2s cubic-bezier(.2, 0, 0, 1); }
+
+/* Listes (transactions, cartes) : lignes groupées, grands coins en haut et en bas */
+.g-sec { font: 500 16px/24px var(--g-font); color: var(--g-on2); margin: 4px 8px 12px; letter-spacing: .1px; }
+.g-list { display: flex; flex-direction: column; gap: 2px; margin-bottom: 28px; }
+.g-row {
+  display: flex; align-items: center; gap: 16px; width: 100%; min-height: 72px; padding: 14px 20px; text-align: left;
+  background: var(--g-surf); color: var(--g-on); border-radius: 4px; font-family: var(--g-font);
+  transition: background-color .15s;
+}
+.g-row:first-child { border-top-left-radius: 20px; border-top-right-radius: 20px; }
+.g-row:last-child { border-bottom-left-radius: 20px; border-bottom-right-radius: 20px; }
+.g-row:active { background: color-mix(in srgb, var(--g-surf) 90%, var(--g-on)); }
+.g-row .grow { flex: 1; min-width: 0; }
+.g-t1 { font: 500 16px/24px var(--g-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-t2 { font: 400 14px/20px var(--g-font); color: var(--g-on2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-amt { font: 500 16px/24px var(--g-font); white-space: nowrap; align-self: flex-start; padding-top: 2px; }
+.g-amt.plus { color: var(--g-ok); }
+.g-row.g-more { justify-content: center; min-height: 56px; color: var(--g-prim); font: 500 16px/24px var(--g-font); }
+.g-row .pick-card { width: 56px; border-radius: 5px; }
+.g-vide { text-align: center; color: var(--g-on2); margin: 48px 16px; }
+
+/* Page « Voir plus » : barre de recherche arrondie, puis transactions et cartes */
+.gpage {
+  position: fixed; inset: 0; z-index: 120; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  background: var(--g-bg); color: var(--g-on); font-family: var(--g-font);
+  padding: calc(var(--st) + 12px) 16px calc(var(--sb) + 40px);
+  opacity: 0; transform: translateY(32px); transition: opacity .15s, transform .25s cubic-bezier(.3, 0, .8, .15);
+}
+.gpage.open { opacity: 1; transform: none; transition: opacity .25s, transform .45s cubic-bezier(.05, .7, .1, 1); }
+.gp-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; height: 56px; padding: 0 4px; margin-bottom: 28px; border-radius: 28px; background: var(--g-surf2); }
+.gp-bar button { flex: none; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; color: var(--g-on); }
+.gp-bar button:active { background: var(--g-state); }
+.gp-bar svg { width: 24px; height: 24px; }
+.gp-bar input {
+  flex: 1; min-width: 0; height: 100%; padding: 0 16px 0 4px; border: 0; outline: 0; background: none;
+  color: var(--g-on); font: 400 16px var(--g-font); caret-color: var(--g-prim); -webkit-appearance: none; appearance: none;
+}
+.gp-bar input::placeholder { color: var(--g-on2); }
+.gpage .g-sec, .gpage .g-list { margin-left: 8px; margin-right: 8px; }
+
+/* Menu Material (avatar, ⋮) */
+.gm3layer { position: fixed; inset: 0; z-index: 200; }
+.gm3 {
+  position: fixed; min-width: 224px; max-width: calc(100vw - 16px); padding: 4px; border-radius: 16px;
+  background: var(--g-menu); box-shadow: 0 2px 6px 2px rgba(0, 0, 0, .15), 0 1px 2px rgba(0, 0, 0, .3);
+  transform-origin: 100% 0; transform: scale(.8); opacity: 0;
+  transition: transform .15s cubic-bezier(.3, 0, .8, .15), opacity .12s;
+}
+.gm3layer.open .gm3 { transform: none; opacity: 1; transition: transform .25s cubic-bezier(.05, .7, .1, 1), opacity .15s; }
+.gm3-i { display: block; width: 100%; min-height: 48px; padding: 12px; border-radius: 12px; text-align: left; font: 400 16px/24px var(--g-font); color: var(--g-on); }
+.gm3-i:active { background: var(--g-state); }
+.gm3-i.red { color: var(--g-err); }
+
+/* Boîte de dialogue Material */
+.gdlg { position: fixed; inset: 0; z-index: 210; display: grid; place-items: center; padding: 24px; background: rgba(0, 0, 0, 0); transition: background-color .2s; }
+.gdlg.open { background: var(--g-scrim); }
+.gdlg-box {
+  width: min(100%, 320px); padding: 24px 24px 18px; border-radius: 28px; background: var(--g-dlg); color: var(--g-on);
+  font-family: var(--g-font); transform: scale(.9); opacity: 0; transition: transform .25s cubic-bezier(.2, 0, 0, 1), opacity .15s;
+}
+.gdlg.open .gdlg-box { transform: none; opacity: 1; }
+.gdlg-t { font: 400 18px/26px var(--g-font); margin-bottom: 24px; }
+.gdlg-b { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.gdlg-b button { height: 40px; padding: 0 12px; border-radius: 20px; font: 500 14px/20px var(--g-font); color: var(--g-prim); letter-spacing: .1px; }
+.gdlg-b button.red { color: var(--g-err); }
+.gdlg-b button:active { background: var(--g-state); }
+
+/* Feuilles du bas (Material 3) : poignée, croix, titre à gauche, bouton plein à droite */
+.android .backdrop.open { background: var(--g-scrim); }
+.android .sheet {
+  background: var(--g-sheet); color: var(--g-on); border-radius: 28px 28px 0 0;
+  height: calc(100% - var(--st) - 24px); box-shadow: 0 -2px 12px rgba(0, 0, 0, .12);
+  transition: transform .45s cubic-bezier(.05, .7, .1, 1);
+}
+.android .grab { display: block; flex: none; width: 32px; height: 4px; margin: 16px auto 0; border-radius: 2px; background: var(--g-on2); opacity: .4; }
+.android .nav { grid-template-columns: auto 1fr auto; gap: 8px; padding: 6px 12px 10px; }
+.android .nav .ttl { text-align: left; font: 400 22px/28px var(--g-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.android .nav .l:not(:empty), .android .nav .r { box-shadow: none; }
+.android .nav .l.x { width: 48px; height: 48px; padding: 0; background: none; color: var(--g-on); }
+.android .nav .l.x svg { width: 24px; height: 24px; }
+.android .nav .l:not(.x):not(:empty) { height: 40px; padding: 0 12px; background: none; color: var(--g-prim); font: 500 14px var(--g-font); }
+.android .nav .r { height: 40px; min-width: 64px; padding: 0 24px; border-radius: 20px; background: var(--g-prim); color: var(--g-on-prim); font: 500 14px var(--g-font); }
+.android .nav .r:disabled { background: color-mix(in srgb, var(--g-on) 12%, transparent); color: color-mix(in srgb, var(--g-on) 38%, transparent); }
+.android .nav .l:not(:empty):active, .android .nav .r:active { transform: none; filter: brightness(.94); }
+.android .nav .l.x:active { background: var(--g-state); filter: none; }
+.android .sheet-body h4 { text-transform: none; letter-spacing: .1px; font: 500 14px/20px var(--g-font); color: var(--g-on2); margin: 0 16px 8px; }
+.android .sheet-body h4.cat-h { margin: 0 8px 10px; font-weight: 500; color: var(--g-on); letter-spacing: .1px; }
+.android .group { border-radius: 20px; }
+.android .row .t1 { font-weight: 500; }
+.android .row .amt { font-weight: 500; }
+.android button.row:active, .android .row.tap:active { background: var(--g-state); }
+.android .field input[type=date] { color-scheme: light dark; }
+.android .seg { background: var(--g-surf2); border-radius: 20px; }
+.android .seg button { border-radius: 18px; }
+.android .seg button.on { background: var(--g-prim-c); color: var(--g-on-prim-c); box-shadow: none; }
+.android .preview .card { box-shadow: 0 4px 16px rgba(0, 0, 0, .18); }
+.android .cat-img, .android .pick-card { background-color: var(--g-surf2); }
+.android .cat-name { color: var(--g-on2); }
+
+/* Message bref (snackbar) en bas, au-dessus du bouton double */
+.android .toast {
+  left: 16px; right: 16px; top: auto; bottom: calc(var(--sb) + 92px); max-width: 560px; margin: 0 auto;
+  padding: 14px 16px; border-radius: 8px; background: var(--g-inv); color: var(--g-on-inv);
+  -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 3px 6px rgba(0, 0, 0, .2);
+  font: 400 14px/20px var(--g-font); text-align: left;
+  transform: translateY(12px); transition: transform .25s cubic-bezier(.2, 0, 0, 1), opacity .2s;
+}
+.android .toast.on { transform: none; }
+
+/* Bandeau d'installation et écran vide */
+.android #hint {
+  bottom: calc(var(--sb) + 92px); background: var(--g-surf); color: var(--g-on2); border-radius: 16px;
+  -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 2px 8px rgba(0, 0, 0, .15); font-family: var(--g-font);
+}
+.android #hint b { color: var(--g-on); font-weight: 500; }
+.android .hint-ic { background-image: url(icons/android-192.png?v=1); border-radius: 50%; }
+.android .hint-x { background: var(--g-surf2); }
+.android .empty h2 { font: 400 24px/32px var(--g-font); }
+.android .empty-card { border-color: var(--g-outline); border-radius: 14px; }
+.android .pill {
+  height: 40px; padding: 0 24px; border-radius: 20px; background: var(--g-prim); color: var(--g-on-prim);
+  -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; font: 500 14px var(--g-font);
+}
+.android .pill:active { transform: none; filter: brightness(.92); }
