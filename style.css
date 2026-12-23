@@ -56,8 +56,25 @@ body.detail #scroller { overflow: hidden; }
 }
 body.app .top { padding-top: max(var(--st), 15px); } /* app installée : exactement comme l'app Cartes */
 .top h1 { font: 700 34px/44px -apple-system, "SF Pro Display", system-ui, sans-serif; letter-spacing: .1px; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
-/* Carte ouverte : le titre et les boutons s'effacent en se floutant (comme dans Cartes) */
-body.detail .top { opacity: 0; filter: blur(8px); transform: scale(.97); pointer-events: none; transition: opacity .16s ease-out, filter .16s ease-out, transform .16s ease-out; }
+/* Ouverture / fermeture d'une carte, minutées image par image sur Cartes d'iOS 26 (temps comptés depuis le toucher) :
+   ouverture : titre et + disparaissent en 0,1 s (le rond du + à 0,16 s), la capsule reste en place et ne change que d'icônes
+   (loupe/••• partent en 0,1 s, partage/••• arrivent de 0,25 à 0,5 s), le ✕ arrive de 0,16 à 0,39 s ;
+   fermeture : ✕ parti en 0,07 s, titre de retour de 0,1 à 0,22 s, rond du + à 0,13 s puis son « + » de 0,32 à 0,57 s,
+   loupe/••• de 0,25 à 0,5 s. */
+body.detail .top { pointer-events: none; }
+/* calques préparés à l'avance : sinon Safari les crée au toucher et la première image arrive après la fin du fondu */
+.top h1, .top .circle, .top .circle svg, .top .capsule button, #dtop .x, #dtop .capsule button { will-change: opacity, filter; }
+.top h1 { transition: opacity .16s .06s ease-out, filter .18s .06s ease-out; }
+body.detail .top h1 { opacity: 0; filter: blur(6px); transition: opacity .12s ease-out, filter .12s ease-out; }
+.top .circle { transition: transform .42s cubic-bezier(.3, 1.45, .5, 1), background-color .35s, opacity .1s .13s ease-out, filter .1s .13s ease-out; }
+.top .circle svg { transition: opacity .3s .28s ease-out, filter .3s .28s ease-out; }
+body.detail .top .circle { opacity: 0; filter: blur(4px); transition: opacity .16s ease-out, filter .16s ease-out; }
+body.detail .top .circle svg { opacity: 0; filter: blur(4px); transition: opacity .08s, filter .08s; }
+.top .capsule { transition: transform .42s cubic-bezier(.3, 1.45, .5, 1), background-color .2s .05s linear, box-shadow .2s .05s linear, opacity .2s, filter .25s; }
+.top .capsule button { transition: opacity .25s .25s ease-out, filter .25s .25s ease-out; }
+body.detail .top .capsule { background-color: rgba(255, 255, 255, 0); box-shadow: inset 0 0 0 .8px rgba(255, 255, 255, 0); transition: background-color .2s .1s linear, box-shadow .2s .1s linear; }
+body.detail .top .capsule button { opacity: 0; filter: blur(5px); transition: opacity .1s ease-out, filter .1s ease-out; }
+.top .circle.press, .top .capsule.press { transition: transform .11s ease-out, background-color .11s ease-out; }
 .actions { display: flex; gap: 12px; }
 /* Capsule loupe + ••• (101,7 × 44 pt, icônes à 22 pt des bords) */
 .capsule {
@@ -168,9 +185,19 @@ body.detail .slot.sel { touch-action: none; }
   pointer-events: none;
 }
 body.app #dtop { padding-top: max(var(--st), 15px); }
-#dtop .dt { opacity: 0; filter: blur(8px); transform: scale(.82); transition: opacity .12s, filter .14s, transform .2s; }
-body.detail #dtop .dt { opacity: 1; filter: none; transform: none; pointer-events: auto;
-  transition: opacity .24s .1s ease-out, filter .3s .1s ease-out, transform .46s .1s cubic-bezier(.28, 1.32, .5, 1); }
+#dtop .x { opacity: 0; filter: blur(8px); transform: scale(.82); transition: opacity .07s, filter .07s, transform .1s; }
+body.detail #dtop .x { opacity: 1; filter: none; transform: none; pointer-events: auto;
+  transition: opacity .23s .16s ease-out, filter .25s .16s ease-out, transform .45s .16s cubic-bezier(.28, 1.32, .5, 1); }
+/* La capsule de la carte ouverte prend la place exacte de celle de l'accueil : seul le fond passe de l'une à l'autre */
+/* (sans flou d'arrière-plan : posée sur celle de l'accueil, elle effacerait sa loupe et son •••) */
+#dtop .capsule { -webkit-backdrop-filter: none; backdrop-filter: none; background-color: rgba(255, 255, 255, 0); box-shadow: inset 0 0 0 .8px rgba(255, 255, 255, 0);
+  transition: background-color .2s .05s linear, box-shadow .2s .05s linear, transform .42s cubic-bezier(.3, 1.45, .5, 1), opacity .14s, filter .14s; }
+body.detail #dtop .capsule { background-color: rgba(255, 255, 255, .098); box-shadow: inset 0 0 0 .8px rgba(255, 255, 255, .07);
+  transition: background-color .2s .1s linear, box-shadow .2s .1s linear, transform .42s cubic-bezier(.3, 1.45, .5, 1), opacity .14s, filter .14s; }
+body.detail #dtop .capsule.press { background-color: rgba(255, 255, 255, .45); transition: transform .11s ease-out, background-color .11s ease-out; }
+#dtop .capsule button { opacity: 0; filter: blur(4px); transition: opacity .13s ease-in, filter .13s ease-in; }
+body.detail #dtop .c { pointer-events: auto; }
+body.detail #dtop .capsule button { opacity: 1; filter: none; transition: opacity .25s .25s ease-out, filter .25s .25s ease-out; }
 #btnShare svg { width: 19px; height: 24px; }
 /* La carte ouverte grandit de 2,3 % (par le haut) et prend un léger halo clair, comme dans Cartes */
 .slot { transform-origin: 50% 0; }
@@ -449,7 +476,9 @@ button.balance:active { background: #2a2a2c; }
 .search-in::-webkit-search-cancel-button { -webkit-appearance: none; }
 
 /* Pendant Face ID, les boutons de la carte attendent la fin de l'animation */
-body.detail.locked #dtop .dt { opacity: 0; filter: blur(8px); transform: scale(.82); pointer-events: none; }
+body.detail.locked #dtop .x { opacity: 0; filter: blur(8px); transform: scale(.82); }
+body.detail.locked #dtop .dt { pointer-events: none; }
+body.detail.locked #dtop .capsule button { opacity: 0; filter: blur(5px); }
 
 /* Connexion : adresse sans achat */
 .no-buy h3 { text-align: center; font-size: 20px; margin: 6px 0 8px; }
