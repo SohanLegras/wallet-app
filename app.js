@@ -154,7 +154,7 @@ let CW = 358, CH = 226, PEEK = 60, ST = 0, SB = 0, DETAIL_TOP = 0;
 const STANDALONE = !!(navigator.standalone || matchMedia('(display-mode: standalone)').matches);
 // Lu sur l'en-tête lui-même : au lancement de l'app installée, iOS donne la hauteur de la barre d'état
 // un peu tard (le CSS se met à jour, une valeur gardée en JS resterait à 0).
-const hautEntete = () => parseFloat(getComputedStyle($('.top')).paddingTop) || (STANDALONE ? Math.max(ST, 15) : Math.max(ST + 20, 15));
+const hautEntete = () => parseFloat(getComputedStyle($('.top')).paddingTop) || (STANDALONE ? Math.max(ST + 12, 15) : Math.max(ST + 32, 15));
 function insets() {
   const cs = getComputedStyle($('#probe'));
   ST = parseFloat(cs.paddingTop) || 0;
