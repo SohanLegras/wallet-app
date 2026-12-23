@@ -288,18 +288,83 @@ function switchCard(dir) {
   layout();
 }
 
-/* ---------- Face ID (animation) ----------
-   Animation façon iPhone à l'ouverture d'une carte. Réglage dans ••• de l'accueil. */
+/* ---------- Face ID ----------
+   Le VRAI Face ID de l'iPhone déverrouille la carte. Un site ne peut s'en servir qu'au travers d'une clé d'accès
+   (WebAuthn) : la 1re fois, l'iPhone propose d'en enregistrer une (avec Face ID), ensuite chaque ouverture de carte
+   redemande Face ID (ou le code de l'iPhone si le visage n'est pas reconnu, comme Apple Pay).
+   Appareil sans Face ID / Touch ID / empreinte : l'animation seule. Réglage dans ••• de l'accueil. */
 const FACE = { get off() { return localStorage.getItem('faceid-off') === '1'; } };
 let locked = false;
 let hudTimers = [];
+const CLE_FACE = 'faceid-cle';
+let bioDispo = false, faceEnCours = false;
+try { window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable?.().then(v => { bioDispo = !!v; }, () => {}); } catch {}
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const deB64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const hasard = n => crypto.getRandomValues(new Uint8Array(n));
+const uvOk = ad => !ad || (new Uint8Array(ad)[32] & 4) === 4; // drapeau « utilisateur vérifié » (visage ou code)
+
+// À lancer tout de suite dans le toucher (iOS exige un geste). true si le vrai Face ID a réussi.
+async function verifierVisage() {
+  const id = localStorage.getItem(CLE_FACE);
+  const t0 = Date.now();
+  faceEnCours = true;
+  try {
+    if (id) {
+      const c = await navigator.credentials.get({ publicKey: {
+        challenge: hasard(32), timeout: 60000, userVerification: 'required',
+        allowCredentials: [{ type: 'public-key', id: deB64u(id), transports: ['internal'] }] } });
+      return !!c && uvOk(c.response.authenticatorData);
+    }
+    const c = await navigator.credentials.create({ publicKey: {
+      challenge: hasard(32), timeout: 60000, attestation: 'none',
+      rp: { name: 'Wallet Basecarte' },
+      user: { id: hasard(16), name: 'Face ID du Wallet', displayName: 'Face ID du Wallet' },
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'preferred', userVerification: 'required' } } });
+    if (!c || !uvOk(c.response.getAuthenticatorData?.())) return false;
+    localStorage.setItem(CLE_FACE, b64u(c.rawId));
+    return true;
+  } catch (e) {
+    console.warn('Face ID :', e?.name, e?.message);
+    // Clé supprimée dans l'app Mots de passe : refus immédiat, sans fenêtre d'iOS. On l'oublie pour en recréer une.
+    if (id && e?.name === 'NotAllowedError' && Date.now() - t0 < 700) {
+      localStorage.removeItem(CLE_FACE);
+      toast('Touche à nouveau la carte pour réactiver Face ID');
+    }
+    return false;
+  } finally {
+    faceEnCours = false;
+  }
+}
 
 function tapCard(id) {
   if (FACE.off) return openCard(id);
   locked = true;
   document.body.classList.add('locked');
+  if (bioDispo) {
+    const verif = verifierVisage(); // avant tout le reste : c'est le toucher qui autorise Face ID
+    openCard(id); // la carte attend au milieu pendant qu'iOS vérifie le visage
+    verif.then(ok => {
+      if (selId !== id || mode !== 'detail') return;
+      if (!ok) return closeCard(); // visage refusé ou annulé : la carte retourne dans la pile
+      locked = false;
+      document.body.classList.remove('locked');
+      layout();
+    });
+    return;
+  }
   openCard(id);
   faceAnim(() => { locked = false; document.body.classList.remove('locked'); if (selId === id) layout(); });
+}
+// Activer / désactiver Face ID demande aussi le vrai Face ID (sinon n'importe qui pourrait l'enlever).
+function reglerFace(actif) {
+  const fait = () => {
+    if (actif) localStorage.removeItem('faceid-off'); else localStorage.setItem('faceid-off', '1');
+    toast(actif ? 'Face ID activé' : 'Face ID désactivé');
+  };
+  if (!bioDispo) return fait();
+  verifierVisage().then(ok => { if (ok) fait(); });
 }
 // Animation « Apple Face ID » de Mau Ali (LottieFiles, Lottie Simple License), lue avec lottie-web (MIT).
 let faceLottie = null;
@@ -563,7 +628,7 @@ function glassMenu(anchor, titre, items) {
   const layer = h('div', { class: 'gmlayer' });
   const menu = h('div', { class: 'gmenu', role: 'menu' },
     titre ? h('div', { class: 'gm-h' }, titre) : null,
-    items.map(it => h('button', { class: 'gm-i' + (it.red ? ' red' : ''), role: 'menuitem', onclick: e => { e.stopPropagation(); close(() => it.run()); } },
+    items.map(it => h('button', { class: 'gm-i' + (it.red ? ' red' : ''), role: 'menuitem', onclick: e => { e.stopPropagation(); if (it.now) { it.run(); close(); } else close(() => it.run()); } },
       h('span', { class: 'gm-ic', html: it.icon || '' }), it.label)));
   menu.style.top = r.top + 'px';
   menu.style.right = right + 'px';
@@ -1614,8 +1679,8 @@ function homeMenu() {
     { label: 'Personnaliser l’historique', icon: ICON.mList, run: () => pickCard('Historique', historySheet) },
     { label: 'Générer un historique', icon: ICON.mRedo, run: () => pickCard('Générer un historique', c => genererPour(c)) },
     FACE.off
-      ? { label: 'Activer Face ID', icon: ICON.mFace, run: () => { localStorage.removeItem('faceid-off'); toast('Face ID activé'); } }
-      : { label: 'Désactiver Face ID', icon: ICON.mFace, red: true, run: () => { localStorage.setItem('faceid-off', '1'); toast('Face ID désactivé'); } },
+      ? { label: 'Activer Face ID', icon: ICON.mFace, now: true, run: () => reglerFace(true) }
+      : { label: 'Désactiver Face ID', icon: ICON.mFace, red: true, now: true, run: () => reglerFace(false) },
     ON_SITE && compte ? { label: 'Se déconnecter', icon: ICON.mOut, red: true, run: logout } : null,
   ].filter(Boolean));
 }
@@ -1671,7 +1736,8 @@ async function start() {
   initFaceAnim();
   localStorage.removeItem('faceid-cred'); // ancienne version (clé d'accès)
   // Quand l'app passe en arrière-plan, la carte ouverte se referme (Face ID rejoué au retour).
-  document.addEventListener('visibilitychange', () => { if (document.hidden && !FACE.off && mode === 'detail') closeCard(); });
+  // (Sauf pendant la fenêtre Face ID d'iOS.)
+  document.addEventListener('visibilitychange', () => { if (document.hidden && !FACE.off && mode === 'detail' && !faceEnCours) closeCard(); });
 
   measure();
   try {
