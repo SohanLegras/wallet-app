@@ -6,7 +6,7 @@
 # Ensuite : commit + push du dépôt serveur (push sur main = mise en ligne Vercel).
 set -euo pipefail
 cd "$(dirname "$0")"
-DEST="../serveur/public"
+DEST="${1:-../serveur}/public" # autre dossier possible : ./publier-sur-basecarte.sh ../serveur-webapp
 
 rm -rf "$DEST/wallet"
 mkdir -p "$DEST/wallet"
@@ -17,6 +17,9 @@ cp sw.js "$DEST/wallet-sw.js"
 perl -0pi -e 's|<head>\n|<head>\n<base href="/wallet/">\n|' "$DEST/wallet/index.html"
 # L'app installée s'ouvre sur /wallet et reste dans /wallet
 perl -0pi -e 's|"start_url": "\./"|"start_url": "/wallet"|; s|"scope": "\./"|"scope": "/wallet"|' "$DEST/wallet/manifest.webmanifest" "$DEST/wallet/manifest-android.webmanifest"
+
+# Même manifeste pour /compte/manifest (icône qui s'ouvre déjà connectée) : chemins d'icônes complets
+perl -pe 's|"src": "icons/|"src": "/wallet/icons/|' "$DEST/wallet/manifest.webmanifest" > "$DEST/../lib/wallet/manifest-app.json"
 
 grep -q '<base href="/wallet/">' "$DEST/wallet/index.html"
 grep -q '"start_url": "/wallet"' "$DEST/wallet/manifest.webmanifest"

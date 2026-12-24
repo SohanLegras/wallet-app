@@ -9,7 +9,9 @@
 // Une entrée = [id, nom, collection, image, taille de l'image]
 const SITE = 'https://basecarte.com';
 let DEFAULT_IMG = CATALOGUE[0][3];
-const catEntry = id => CATALOGUE.find(x => x[0] === id);
+// photo:<id> = carte avec la photo du client (envoyée sur le site), absente du catalogue
+const RE_PHOTO = /^photo:[0-9a-f]{32}$/;
+const catEntry = id => CATALOGUE.find(x => x[0] === id) || (RE_PHOTO.test(id) ? [id, 'Ma photo', '', `/photo/${id.slice(6)}/carte.jpg`] : undefined);
 const COLORS = ['#1c1c1e', '#3a3a3c', '#0a84ff', '#5e5ce6', '#bf5af2', '#ff375f',
   '#ff453a', '#ff9f0a', '#ffd60a', '#30d158', '#00c7be', '#64d2ff'];
 const TYPES = {
@@ -28,6 +30,7 @@ const ICON = {
   mList: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"><path d="M7 4.5h11M7 10h11M7 15.5h11"/><circle cx="2.6" cy="4.5" r=".9" fill="currentColor" stroke="none"/><circle cx="2.6" cy="10" r=".9" fill="currentColor" stroke="none"/><circle cx="2.6" cy="15.5" r=".9" fill="currentColor" stroke="none"/></svg>',
   mRedo: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M16.8 10a6.8 6.8 0 1 1-2-4.8"/><path d="M15.6 1.6v3.9h-3.9"/></svg>',
   mFace: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 6V3.8a2.3 2.3 0 0 1 2.3-2.3H6M14 1.5h2.2a2.3 2.3 0 0 1 2.3 2.3V6M18.5 14v2.2a2.3 2.3 0 0 1-2.3 2.3H14M6 18.5H3.8a2.3 2.3 0 0 1-2.3-2.3V14"/><path d="M6.6 7.2v1.4M13.4 7.2v1.4M10 7.2v3.6a.6.6 0 0 1-.6.6h-.5M7 13.6c1.7 1.3 4.3 1.3 6 0"/></svg>',
+  mPlus: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><rect x="1.6" y="1.6" width="16.8" height="16.8" rx="4.6"/><path d="M10 6v8M6 10h8"/></svg>',
   mOut: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 4.5V3a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v14A1.5 1.5 0 0 0 4 18.5h6a1.5 1.5 0 0 0 1.5-1.5v-1.5"/><path d="M7.5 10h11M15.3 6.8 18.5 10l-3.2 3.2"/></svg>',
   mSearch: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round"><circle cx="8.3" cy="8.3" r="6.9" stroke-width="1.9"/><path d="M13.4 13.4l5.2 5.2" stroke-width="2.2"/></svg>',
   dots: '<svg class="ic-dots" viewBox="0 0 19 4" fill="currentColor"><circle cx="2" cy="2" r="2"/><circle cx="9.5" cy="2" r="2"/><circle cx="17" cy="2" r="2"/></svg>',
@@ -209,6 +212,7 @@ function face(c) {
   const el = h('div', { class: 'face' });
   if (c.image) { el.style.backgroundImage = `url("${c.image}")`; if (c.taille) el.style.backgroundSize = c.taille; }
   else el.style.background = grad(c.couleur || '#1c1c1e');
+  if (c.image && c.prenom) el.append(h('div', { class: 'f-grav', style: { color: c.encre || '#fff' } }, c.prenom));
   if (c.image) return el;
   el.append(h('div', { class: 'f-name' }, c.nom || TYPES[c.type]));
   if (c.type === 'bancaire') {
@@ -224,7 +228,7 @@ function face(c) {
   }
   return el;
 }
-const cardEl = c => h('div', { class: 'card' }, face(c));
+const cardEl = c => h('div', { class: 'card' + (c.angles === 'carre' ? ' sq' : '') }, face(c));
 
 /* ---------- Pile de cartes ---------- */
 const stackEl = $('#stack');
@@ -798,13 +802,12 @@ function catalogSheet() {
   const has = id => state.cartes.some(c => c.catalogue === id);
   const tiles = new Map();
   const refresh = () => tiles.forEach((t, id) => t.classList.toggle('on', has(id)));
-  const toggle = (id, nom) => {
+  const toggle = id => {
     if (has(id)) {
       const c = state.cartes.find(x => x.catalogue === id);
       state.cartes = state.cartes.filter(x => x !== c); save(); renderStack(); refresh();
     } else {
-      const e = catEntry(id);
-      state.cartes.unshift({ id: uid(), type: 'bancaire', nom, sous: 'Débit', image: e[3], taille: e[4], catalogue: id, tx: [] });
+      state.cartes.unshift(cardFromCatalog(id));
       save(); renderStack(); refresh();
     }
   };
@@ -815,7 +818,7 @@ function catalogSheet() {
         h('div', { class: 'cat-badge', html: ICON.lock }),
         h('div', { class: 'cat-name' }, nom));
     }
-    const t = h('button', { type: 'button', class: 'cat-tile', 'aria-label': nom, onclick: () => toggle(id, nom) },
+    const t = h('button', { type: 'button', class: 'cat-tile', 'aria-label': nom, onclick: () => toggle(id) },
       lazyBg(h('div', { class: 'cat-img' }), img, taille),
       h('div', { class: 'cat-badge', html: `<span class="b-pl">${ICON.plusSm}</span><span class="b-ck">${ICON.checkSm}</span>` }),
       h('div', { class: 'cat-name' }, nom));
@@ -1350,7 +1353,14 @@ const OFFRE = {
 };
 function cardFromCatalog(id) {
   const e = catEntry(id);
-  return e && { id: uid(), type: 'bancaire', nom: e[1], sous: 'Débit', image: e[3], taille: e[4], catalogue: id, tx: [] };
+  return e && personnaliser({ id: uid(), type: 'bancaire', nom: e[1], sous: 'Débit', image: e[3], taille: e[4], catalogue: id, tx: [] });
+}
+// Prénom gravé et angles choisis sur le site (à l'achat ou dans « Mes cartes »), relus à chaque vérification des achats
+const lirePersos = () => { try { return JSON.parse(localStorage.getItem('persos')) || {}; } catch { return {}; } };
+function personnaliser(c, persos = lirePersos()) {
+  const p = persos[c.catalogue];
+  if (p && p.t > (c.persoT || 0)) Object.assign(c, { prenom: p.nom || '', angles: p.angles, encre: p.encre, persoT: p.t });
+  return c;
 }
 // Lien de test : applique l'offre puis nettoie l'adresse
 function offreFromUrl() {
@@ -1477,8 +1487,9 @@ function carteRendue(id, email) {
 }
 // Même identifiant d'appareil que le site (bc_device) : un téléphone = une seule place, où qu'on se connecte
 const deviceId = () => {
-  const d = localStorage.getItem('bc_device') || localStorage.getItem('appareil') || uid() + uid();
+  const d = localStorage.getItem('bc_device') || localStorage.getItem('appareil') || document.cookie.match(/(?:^|; )bc_device=([\w-]+)/)?.[1] || uid() + uid();
   localStorage.setItem('bc_device', d);
+  if (ON_SITE) document.cookie = `bc_device=${d}; Path=/; Max-Age=31536000; Secure; SameSite=Lax`; // lu par /compte/manifest
   return d;
 };
 let lastSync = 0;
@@ -1501,14 +1512,24 @@ async function syncDroits({ apresPaiement = false, essai = 0 } = {}) {
     return;
   }
   const avant = OFFRE.get();
-  const offre = { type: d.toutes ? 'complete' : 'cartes', cartes: d.cartes || [] };
+  const photos = (Array.isArray(d.photos) ? d.photos : []).map(p => 'photo:' + p);
+  const offre = { type: d.toutes ? 'complete' : 'cartes', cartes: [...d.cartes, ...photos] };
+  const persos = d.persos && typeof d.persos === 'object' ? d.persos : {};
   const premier = localStorage.getItem('compte') !== d.email;
   localStorage.setItem('compte', d.email);
   OFFRE.set(offre);
+  localStorage.setItem('persos', JSON.stringify(persos));
+  // Cartes ajoutées depuis « Mes cartes » : l'app installée sur iPhone n'a pas le même stockage que Safari, elle les reçoit ici
+  const vus = premier ? 0 : +localStorage.getItem('ajouts-vus') || 0;
+  const ajouts = (Array.isArray(d.ajouts) ? d.ajouts : []).filter(id => persos[id]?.t > vus && OFFRE.owns(id) && catEntry(id));
+  localStorage.setItem('ajouts-vus', Math.max(vus, ...ajouts.map(id => persos[id].t)));
   if (premier) {
     // Première ouverture pour ce client : son Wallet contient la carte qu'il a achetée (et personnalisée)
-    const ids = d.toutes ? [d.derniere || offre.cartes[0] || CATALOGUE[0][0]] : offre.cartes;
-    state.cartes = ids.filter(catEntry).map(id => carteRendue(id, d.email));
+    // (Pack complet : la carte choisie à l'achat, ses photos, et celles déjà ajoutées depuis le site)
+    let ids = d.toutes ? [d.derniere || (photos.length ? '' : d.cartes[0]), ...photos] : offre.cartes;
+    ids = [...new Set([...ids, ...ajouts])].filter(id => id && catEntry(id));
+    if (d.toutes && !ids.length) ids = [CATALOGUE[0][0]];
+    state.cartes = ids.map(id => personnaliser(carteRendue(id, d.email), persos));
     save(); renderStack(); drawEmpty();
     return;
   }
@@ -1517,24 +1538,54 @@ async function syncDroits({ apresPaiement = false, essai = 0 } = {}) {
   if (retirees) toast(retirees > 1 ? 'Des cartes ne font plus partie de tes achats' : 'Une carte ne fait plus partie de tes achats');
   // Après un paiement : les cartes débloquées s'ajoutent au Wallet
   const nouvelles = offre.type === 'cartes' ? offre.cartes.filter(id => !(avant.cartes || []).includes(id)) : [];
-  for (const id of nouvelles) if (catEntry(id) && !state.cartes.some(c => c.catalogue === id)) state.cartes.unshift(carteRendue(id, d.email));
-  if (nouvelles.length) { save(); renderStack(); }
+  let change = false;
+  for (const id of new Set([...nouvelles, ...ajouts])) {
+    if (catEntry(id) && !state.cartes.some(c => c.catalogue === id)) { state.cartes.unshift(carteRendue(id, d.email)); change = true; }
+  }
+  for (const c of state.cartes) { const t = c.persoT; if (personnaliser(c, persos).persoT !== t) change = true; }
+  if (change) { save(); renderStack(); }
   drawEmpty();
   if (!apresPaiement) return;
   if (offre.type === 'complete' && avant.type !== 'complete') toast('Toute la collection est débloquée');
   else if (nouvelles.length) toast(nouvelles.length > 1 ? 'Cartes débloquées' : 'Carte débloquée');
   else if (essai < 3) setTimeout(() => syncDroits({ apresPaiement, essai: essai + 1 }), 2500); // Stripe peut mettre quelques secondes
 }
-// Paramètres de retour : ?maj=1 (après paiement), ?carte=<id>, ?connexion=1
+// Paramètres de retour : ?achat=1 (juste après le paiement), ?maj=1 (après un upgrade), ?carte=<id>, ?connexion=1
 async function siteParams() {
   const q = new URLSearchParams(location.search);
-  if ([...q.keys()].length) history.replaceState(null, '', location.pathname);
-  await syncDroits({ apresPaiement: q.has('maj') });
-  const id = q.get('carte');
-  if (id && OFFRE.owns(id) && catEntry(id) && !state.cartes.some(c => c.catalogue === id)) {
-    state.cartes.unshift(cardFromCatalog(id)); save(); renderStack();
+  const cle = location.hash.match(/^#cle=(.+)/)?.[1];
+  if (cle || [...q.keys()].length) history.replaceState(null, '', location.pathname);
+  const achat = q.has('achat'), id = q.get('carte');
+  // Icône de l'écran d'accueil (iPhone) : elle porte la clé du client, l'app se connecte seule à la première ouverture.
+  // Une seule fois : après une déconnexion voulue, l'icône ne reconnecte pas.
+  if (cle && STANDALONE && !localStorage.getItem('compte') && localStorage.getItem('cle-vue') !== cle.slice(-20)) {
+    const r = await fetch('/compte/cle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cle }), credentials: 'same-origin' })
+      .then(x => x.json()).catch(() => null);
+    if (r?.ok) { localStorage.setItem('bc_device', r.device); localStorage.setItem('cle-vue', cle.slice(-20)); } // même téléphone que Safari : une seule place
   }
-  if (q.has('connexion') && !localStorage.getItem('compte')) loginSheet();
+  const placer = () => {
+    if (!id || !catEntry(id) || !OFFRE.owns(id)) return false;
+    const i = state.cartes.findIndex(c => c.catalogue === id);
+    if (i < 0) state.cartes.unshift(cardFromCatalog(id));
+    else if (achat && i > 0) state.cartes.unshift(...state.cartes.splice(i, 1)); // la carte qu'il vient d'acheter, en premier
+    else return true;
+    save(); renderStack();
+    return true;
+  };
+  deviceId();
+  await syncDroits({ apresPaiement: q.has('maj') });
+  let ok = placer();
+  if ((achat || q.has('connexion')) && !localStorage.getItem('compte')) return loginSheet();
+  if (q.has('installer') && !STANDALONE) return installSheet();
+  if (!achat) return;
+  if (STANDALONE) toast('Paiement validé');
+  else installSheet({ achat: true, carte: id });
+  // Stripe peut mettre quelques secondes à lister un paiement tout neuf
+  for (let n = 0; n < 4 && !ok && catEntry(id); n++) {
+    await new Promise(r => setTimeout(r, 2000));
+    await syncDroits();
+    ok = placer();
+  }
 }
 function drawEmpty() {
   const out = ON_SITE && !localStorage.getItem('compte');
@@ -1565,7 +1616,7 @@ function loginSheet() {
     btn.disabled = true;
     const r = await fetch('/compte/mdp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mdp: v, device: deviceId() }), credentials: 'same-origin' })
       .then(x => x.json()).catch(() => ({ ok: false, error: 'reseau' }));
-    if (r.ok) { sh.close(); await syncDroits(); toast('Connecté'); return; }
+    if (r.ok) { sh.close(); await syncDroits(); toast('Connecté'); proposerInstall(); return; }
     msg.textContent = ERR[r.error] || ERR.technique;
     btn.disabled = false;
   };
@@ -1603,7 +1654,7 @@ function loginEmailSheet() {
   const msg = h('p', { class: 'note' }, 'L’adresse e-mail utilisée pour ton achat sur basecarte.com. Tu reçois un code à 6 chiffres.');
   const btn = h('button', { class: 'row blue center' }, 'Recevoir le code');
   let etape = 'email';
-  const fini = async () => { sh.close(); await syncDroits(); toast('Connecté'); };
+  const fini = async () => { sh.close(); await syncDroits(); toast('Connecté'); proposerInstall(); };
   btn.addEventListener('click', async () => {
     if (btn.disabled) return;
     btn.disabled = true;
@@ -1679,6 +1730,7 @@ function homeMenu() {
     { label: 'Personnaliser le solde', icon: ICON.mEuro, run: () => pickCard('Solde', editSolde) },
     { label: 'Personnaliser l’historique', icon: ICON.mList, run: () => pickCard('Historique', historySheet) },
     { label: 'Générer un historique', icon: ICON.mRedo, run: () => pickCard('Générer un historique', c => genererPour(c)) },
+    !STANDALONE && NAV.tel ? { label: 'Écran d’accueil', icon: ICON.mPlus, run: () => installSheet() } : null,
     ANDROID ? null : FACE.off
       ? { label: 'Activer Face ID', icon: ICON.mFace, now: true, run: () => reglerFace(true) }
       : { label: 'Désactiver Face ID', icon: ICON.mFace, red: true, now: true, run: () => reglerFace(false) },
@@ -1704,14 +1756,86 @@ function pickCard(titre, cb, toutes = false) {
     }))));
 }
 
-/* ---------- Bandeau « ajouter à l'écran d'accueil » ---------- */
+/* ---------- Ajouter l'app à l'écran d'accueil ---------- */
+// Le geste dépend du navigateur : on montre exactement celui du client
+const NAV = (() => {
+  const ua = navigator.userAgent;
+  const android = /Android/.test(ua);
+  const ios = !android && (/iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+  // Navigateur intégré à une autre app (Instagram, TikTok, Snapchat…) : l'écran d'accueil y est impossible
+  const integre = /Instagram|FBAN|FBAV|FB_IAB|TikTok|musical_ly|Bytedance|Snapchat|Twitter|Pinterest|LinkedInApp/i.test(ua)
+    || (android && /; wv\)/.test(ua)) || (ios && !/Safari\//.test(ua));
+  const autre = /CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|GSA\/|DuckDuckGo/.test(ua); // sur iPhone, mais pas Safari
+  return { tel: ios || android, ios, android, integre, autre, version: +(ua.match(/Version\/(\d+)/) || [])[1] || 0,
+    chrome: android && /Chrome\//.test(ua) && !/SamsungBrowser|OPR\/|EdgA|Firefox/.test(ua) };
+})();
+let invite = null; // Android : Chrome propose l'installation en un tap
+let majInstall = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); invite = e; majInstall?.(); });
+addEventListener('appinstalled', () => { invite = null; $('#hint').hidden = true; majInstall?.(true); });
+
+const ic = svg => `<span class="in-ic">${svg}</span>`;
+function etapesInstall() {
+  const accueil = '<b>Sur l’écran d’accueil</b>';
+  if (NAV.integre) return NAV.ios
+    ? ['Copie ton mot de passe, juste en dessous.', `Touche le menu ${ic(ICON.dots)} de cette page, puis <b>Ouvrir dans Safari</b> ou <b>Ouvrir dans le navigateur</b>.`, 'Dans Safari, connecte-toi avec ton mot de passe : on te guide pour la suite.']
+    : ['Copie ton mot de passe, juste en dessous.', 'Ouvre ton Wallet dans <b>Chrome</b>.', 'Connecte-toi avec ton mot de passe : on te guide pour la suite.'];
+  if (NAV.ios && NAV.autre) return [`Touche <b>Partager</b> ${ic(ICON.share)} à côté de l’adresse.`, `Choisis ${accueil}.`, 'Touche <b>Ajouter</b>.'];
+  if (NAV.ios && NAV.version >= 26) return [`Touche ${ic(ICON.dots)} en bas à droite, puis <b>Partager</b> ${ic(ICON.share)}.`, `Touche <b>En voir plus</b>, puis ${accueil}.`, 'Touche <b>Ajouter</b>.'];
+  if (NAV.ios) return [`Touche <b>Partager</b> ${ic(ICON.share)} dans la barre de Safari.`, `Fais défiler et choisis ${accueil}.`, 'Touche <b>Ajouter</b>.'];
+  return [`Touche le menu ${NAV.chrome ? '<b>⋮</b> de Chrome, en haut à droite' : 'de ton navigateur'}.`, 'Choisis <b>Ajouter à l’écran d’accueil</b>.', 'Touche <b>Installer</b>.'];
+}
+function installSheet({ achat = false, carte = '' } = {}) {
+  const sh = sheet({ title: achat ? 'Paiement validé' : 'Écran d’accueil', left: 'Fermer' });
+  const vue = carte && catEntry(carte) ? cardFromCatalog(carte) : state.cartes[0];
+  const mdpBox = h('div', { hidden: true });
+  const zone = h('div');
+  const dessiner = installe => {
+    zone.innerHTML = '';
+    if (installe) {
+      zone.append(h('div', { class: 'in-tx' }, h('h2', null, 'C’est installé'), h('p', null, 'Ouvre Wallet depuis ton écran d’accueil.')));
+      return;
+    }
+    if (invite) { // un seul tap
+      zone.append(h('button', { class: 'in-btn', onclick: async () => { const e = invite; invite = null; await e.prompt(); await e.userChoice; dessiner(); } }, 'Installer mon Wallet'));
+      return;
+    }
+    zone.append(h('div', { class: 'group' }, etapesInstall().map((t, i) => h('div', { class: 'row in-step' }, h('span', { class: 'in-n' }, String(i + 1)), h('div', { class: 'grow', html: t })))));
+    if (NAV.integre && NAV.android) {
+      zone.append(h('a', { class: 'in-btn', href: `intent://${location.host}/wallet?connexion=1#Intent;scheme=https;package=com.android.chrome;end` }, 'Ouvrir dans Chrome'));
+    }
+  };
+  majInstall = dessiner;
+  dessiner();
+  sh.set(null, h('div', { class: 'in' },
+    vue && !ANDROID ? h('div', { class: 'preview' }, cardEl(vue)) : null, // Android : la carte reste visible au-dessus de la feuille
+    h('div', { class: 'in-tx' },
+      h('h2', null, achat ? 'Ta carte est dans ton Wallet' : 'Garde ton Wallet sous la main'),
+      h('p', null, NAV.integre ? 'Ouvre-le dans ton navigateur pour le mettre sur ton écran d’accueil.' : 'Ajoute-le à ton écran d’accueil : il s’ouvre comme une app.')),
+    zone, mdpBox));
+  if (ON_SITE && localStorage.getItem('compte')) montrerMdp(mdpBox);
+}
+// Mot de passe de l'achat : au cas où l'app installée demande de se connecter
+async function montrerMdp(box) {
+  const d = await fetch('/compte/mdp', { cache: 'no-store', credentials: 'same-origin' }).then(r => r.json()).catch(() => null);
+  if (!d?.mdp) return;
+  const btn = h('button', { class: 'in-copy', onclick: async () => {
+    try { await navigator.clipboard.writeText(d.mdp); btn.textContent = 'Copié'; setTimeout(() => { btn.textContent = 'Copier'; }, 2500); } catch {}
+  } }, 'Copier');
+  box.append(h('h4', null, 'Ton mot de passe'), h('div', { class: 'group' }, h('div', { class: 'row' }, h('div', { class: 'grow in-mdp' }, d.mdp), btn)),
+    h('p', { class: 'note' }, 'Si Wallet te demande de te connecter, colle ce mot de passe. Tu le retrouves dans « Mes cartes » sur basecarte.com.'));
+  box.hidden = false;
+}
+// Après une connexion dans le navigateur : l'étape suivante est l'écran d'accueil (une seule fois)
+function proposerInstall() {
+  if (STANDALONE || !NAV.tel || localStorage.getItem('hint-vu')) return;
+  if (NAV.ios && ON_SITE) return location.replace('/wallet?installer=1'); // recharge : le manifeste doit être à son nom (voir index.html)
+  setTimeout(() => installSheet(), 500);
+}
 function installHint() {
-  const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-  const android = /Android/.test(navigator.userAgent);
-  const ios = !android && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
-  if (standalone || !(ios || android) || localStorage.getItem('hint-vu')) return;
-  // Android (Chrome) : le menu ⋮, pas le bouton Partager de Safari
-  if (android) $('.hint-txt').innerHTML = 'Installe Wallet : touche le menu <b>⋮</b> de Chrome puis <b>Ajouter à l’écran d’accueil</b>.';
+  if (STANDALONE || !NAV.tel || localStorage.getItem('hint-vu')) return;
+  $('.hint-txt').innerHTML = '<b>Ajoute Wallet à ton écran d’accueil</b><br>Touche ici, on te montre comment.';
+  $('.hint-txt').onclick = () => installSheet();
   $('#hint').hidden = false;
   $('#hintX').onclick = () => { $('#hint').hidden = true; localStorage.setItem('hint-vu', '1'); };
 }
@@ -1973,7 +2097,6 @@ async function start() {
     $('#btnShare').setAttribute('aria-label', 'Détails de la carte');
     $('#btnShare').onclick = () => cardMenu();
   }
-  document.querySelector('.share-ic').innerHTML = ICON.share;
   $('#btnAdd').onclick = catalogSheet;
   $('#btnAddEmpty').onclick = catalogSheet;
   $('#btnMenu').onclick = homeMenu;

@@ -1,6 +1,6 @@
 // Mode hors ligne + mises à jour immédiates.
 // Change VERSION à chaque mise à jour.
-const VERSION = 'wallet-v42';
+const VERSION = 'wallet-v43';
 const IMG = 'wallet-images'; // visuels des cartes venant de basecarte.com
 // Portée : '/wallet-app/' sur GitHub Pages, '/wallet' sur basecarte.com (fichiers dans /wallet/)
 const SCOPE = new URL(self.registration.scope).pathname;
@@ -26,7 +26,9 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
 
   // Visuels Basecarte : depuis le cache s'ils y sont déjà, sinon téléchargés puis gardés.
-  if (url.origin === 'https://basecarte.com' && /^\/cartes\//.test(url.pathname)) {
+  // (photo perso du client : même domaine que l'app, une photo ne change jamais)
+  if ((url.origin === 'https://basecarte.com' && /^\/cartes\//.test(url.pathname))
+    || (url.origin === location.origin && /^\/photo\/[0-9a-f]{32}\/carte\.jpg$/.test(url.pathname))) {
     e.respondWith(caches.open(IMG).then(async cache => {
       const hit = await cache.match(req);
       if (hit) return hit;
