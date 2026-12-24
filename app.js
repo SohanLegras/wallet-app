@@ -38,7 +38,11 @@ const ICON = {
   hud: '<g class="g-face" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 20v-8a6 6 0 0 1 6-6h8M44 6h8a6 6 0 0 1 6 6v8M58 44v8a6 6 0 0 1-6 6h-8M20 58h-8a6 6 0 0 1-6-6v-8"/><path d="M22 24v5M42 24v5M32 24v12a2 2 0 0 1-2 2h-1.5M23 44.5c5 4 13 4 18 0"/></g><g class="g-spin"><circle cx="32" cy="32" r="25" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-dasharray="0.1 6.5"/></g><g class="g-ok" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="32" r="26" class="ring"/><path d="M20 33l8 8 16-17" class="ck"/></g>',
   check: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="32" r="26" class="ring"/><path d="M20 33l8 8 16-17" class="ck"/></svg>',
   // Partage (square.and.arrow.up) : 18,7 × 23,6 pt mesuré dans Cartes
+  box: '<svg viewBox="0 0 22 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M11 1.6l9.4 5v10.8l-9.4 5-9.4-5V6.6z"/><path d="M1.6 6.6l9.4 5 9.4-5M11 11.6v10.8M7.4 3.5l9.4 5M5.2 4.7l9.4 5"/></svg>',
+  card123: '<svg viewBox="0 0 27 21" preserveAspectRatio="none" fill="none"><path d="M14.6 18.2H4A3 3 0 0 1 1 15.2V4A3 3 0 0 1 4 1h17a3 3 0 0 1 3 3v6.4" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/><path d="M1.4 4.8h22.2v2.7H1.4z" fill="currentColor"/><text x="27" y="20.4" text-anchor="end" fill="currentColor" font-family="-apple-system, system-ui, sans-serif" font-size="10.6" font-weight="700" letter-spacing="-.2">123</text></svg>',
+  chev: '<svg viewBox="0 0 8 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 1.5l5 5-5 5"/></svg>',
   shareBig: '<svg viewBox="0 0 19 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 15.2V1.6M5 5.9 9.5 1.4 14 5.9M6.2 9.4H4A2.6 2.6 0 0 0 1.4 12v8.1A2.6 2.6 0 0 0 4 22.7h11a2.6 2.6 0 0 0 2.6-2.6V12A2.6 2.6 0 0 0 15 9.4h-2.2"/></svg>',
+  mShare: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12.6V1.8M6.6 5.1 10 1.7l3.4 3.4M7.2 7.8H5.4a2 2 0 0 0-2 2v6.4a2 2 0 0 0 2 2h9.2a2 2 0 0 0 2-2V9.8a2 2 0 0 0-2-2h-1.8"/></svg>',
   mInfo: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"><circle cx="10" cy="10" r="8.6"/><path d="M10 9v5.2"/><circle cx="10" cy="6.1" r=".95" fill="currentColor" stroke="none"/></svg>',
   share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M8 11H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2"/></svg>',
 };
@@ -161,7 +165,7 @@ function barcodeSVG(text) {
 }
 
 /* ---------- Mesures ---------- */
-let CW = 358, CH = 226, PEEK = 60, ST = 0, SB = 0, DETAIL_TOP = 0;
+let CW = 358, CH = 226, PEEK = 60, ST = 0, SB = 0, DETAIL_TOP = 0, VFIX = 0;
 // App installée sur l'écran d'accueil : en-tête placé exactement comme l'app Cartes (boutons au ras de la barre
 // d'état). Dans Safari : 20 pt plus bas, hors du flou qu'iOS dessine sous la barre d'état.
 const STANDALONE = !!(navigator.standalone || matchMedia('(display-mode: standalone)').matches);
@@ -172,11 +176,23 @@ function insets() {
   const cs = getComputedStyle($('#probe'));
   ST = parseFloat(cs.paddingTop) || 0;
   SB = parseFloat(cs.paddingBottom) || 0;
+  // App installée sur iPhone (iOS 26) : iOS donne à la page 62 pt de moins que l'écran et coupe tout ce qui est fixé
+  // en bas (loupe, feuilles, liste de la carte ouverte s'arrêtent avant le bas, au lieu d'y aller comme dans Cartes).
+  // Une page un peu plus haute que ce qu'iOS donne lui fait rendre tout l'écran. Fait une seule fois (iOS ne réduit
+  // la page qu'après le lancement, d'où la relecture à chaque mesure tant que ce n'est pas fait).
+  if (STANDALONE && !ANDROID && !VFIX) {
+    const manque = Math.round(screen.height - innerHeight);
+    if (manque > 0 && manque <= 80) {
+      VFIX = manque;
+      document.documentElement.style.setProperty('--vfix', manque + 'px');
+      document.documentElement.classList.add('vfix');
+    }
+  }
 }
 function measure() {
-  CW = Math.min(innerWidth, 520) - 48; // 24 pt de marge, mesuré sur l'app Cartes d'iOS 26
+  CW = Math.min(innerWidth, 520) - 40; // 20 pt de marge, mesuré sur une capture de Cartes (iOS 26, iPhone 17 Pro : 362 pt)
   CH = Math.round(CW / 1.586);
-  PEEK = Math.round(CH * .24); // mesuré sur l'image officielle Apple : 52,6 pt visibles par carte sur 219 pt de haut (24 %)
+  PEEK = Math.round(CH * .236); // même capture : 53,8 pt visibles par carte sur 228 pt de haut
   if (ANDROID) { // Google Wallet (captures d'un Pixel) : carte à 80,6 % de la largeur, voisines décalées de 11,8 % derrière
     CW = Math.round(Math.min(innerWidth * .806, 440));
     CH = Math.round(CW / 1.586);
@@ -253,31 +269,30 @@ function layout() {
   const base = stackEl.getBoundingClientRect().top;
   // Carte ouverte : pendant Face ID, au milieu (Face ID et la coche au-dessus) ; une fois validée, elle remonte en haut
   // et son historique s'affiche dessous (s'il y en a un).
-  const botY = innerHeight - SB - 58;
+  const botY = innerHeight + 40; // Cartes d'iOS 26 : les autres cartes sortent par le bas de l'écran
   const haut = hautEntete();
-  const milieu = Math.round((haut + (list.length > 1 ? botY : innerHeight - SB)) / 2 - CH / 2 + 10);
+  const milieu = Math.round((haut + innerHeight - SB) / 2 - CH / 2 + 10);
   const topY = locked ? milieu : haut + 66; // comme dans Cartes : la carte ouverte reste à la place de la 1re carte (44 pt de boutons + 22 pt)
   DETAIL_TOP = milieu;
   let j = 0;
   list.forEach(c => {
     const s = slots.get(c.id);
     if (c.id === selId) {
-      s.style.transform = `translate3d(0,${topY - base}px,0)${locked ? '' : ' scale(1.023)'}`; // +2,3 % une fois ouverte (Cartes)
+      s.style.transform = `translate3d(0,${topY - base}px,0)${locked ? '' : ' scale(1.021)'}`; // +2,1 % une fois ouverte (Cartes : 369,5 pt pour 362)
       s.style.zIndex = 100;
       s.style.opacity = 1;
       s.classList.add('sel');
     } else {
-      const k = Math.min(j, 3);
-      s.style.transform = `translate3d(0,${botY + k * 9 - base}px,0) scale(${1 - (3 - k) * .012})`;
+      s.style.transform = `translate3d(0,${botY - base}px,0) scale(.96)`;
       s.style.zIndex = 10 + j;
-      s.style.opacity = j > 3 ? 0 : 1;
+      s.style.opacity = 0;
       s.classList.remove('sel');
       j++;
     }
   });
   const d = $('#detail');
-  d.style.top = (topY + Math.round(CH * 1.023) + 20) + 'px';
-  d.style.bottom = (j ? innerHeight - botY + 12 : 0) + 'px';
+  d.style.top = (topY + Math.round(CH * 1.021) + 23.5) + 'px'; // titre « Dernières transactions » 33 pt sous la carte (Cartes)
+  d.style.bottom = '0px';
 }
 
 let carteRet = null;
@@ -634,7 +649,7 @@ function cardGlassMenu() {
   const banc = c.type === 'bancaire';
   glassMenu(ANDROID ? $('#btnCardMenu') : $('#dtop .capsule'), null, [
     { label: 'Détails de la carte', icon: ICON.mInfo, run: cardMenu },
-    ANDROID ? { label: 'Partager', run: partagerCarte } : null,
+    { label: 'Partager', icon: ANDROID ? undefined : ICON.mShare, now: !ANDROID, run: partagerCarte },
     banc ? { label: 'Personnaliser le solde', icon: ICON.mEuro, run: () => editSolde(c) } : null,
     banc ? { label: 'Personnaliser l’historique', icon: ICON.mList, run: () => historySheet(c) } : null,
     banc ? { label: 'Générer un historique', icon: ICON.mRedo, run: () => genererPour(c) } : null,
@@ -1224,7 +1239,7 @@ function txRow(t, onclick) {
       t.detail ? h('div', { class: 't2' }, t.detail) : null,
       h('div', { class: 't2' }, t.attente ? 'En attente · ' + quand : quand)),
     h('div', { class: 'amt' + (t.montant < 0 ? ' plus' : '') }, (t.montant < 0 ? '+' : '') + euro.format(Math.abs(t.montant || 0))),
-    h('div', { class: 'chev' }, '›'));
+    ANDROID ? h('div', { class: 'chev' }, '›') : h('div', { class: 'chev', html: ICON.chev }));
 }
 function historySheet(c) {
   const sh = sheet({ title: 'Historique', left: 'Fermer' });
@@ -1280,6 +1295,14 @@ function editTx(card, existing, after) {
 }
 
 /* ---------- Menu « ••• » d'une carte ---------- */
+// Bouton « Commandes » (la boîte) de Cartes : la liste des commandes suivies, vide ici
+function commandesSheet() {
+  const sh = sheet({ title: 'Commandes', left: 'Fermer' });
+  sh.set(null, h('div', { class: 'empty' },
+    h('div', { class: 'cmd-ic', html: ICON.box }),
+    h('h2', null, 'Aucune commande'),
+    h('p', null, 'Les commandes que tu suis apparaîtront ici.')));
+}
 function cardMenu() {
   const c = byId(selId);
   if (!c) return;
@@ -1937,10 +1960,19 @@ async function start() {
   $('#btnMenu').innerHTML = ICON.dots;
   $('#btnSearch').innerHTML = ICON.search;
   $('#btnSearch').onclick = searchSheet;
+  $('#btnOrders').innerHTML = ICON.box;
+  $('#btnOrders').onclick = commandesSheet;
   $('#btnCardMenu').innerHTML = ICON.dots;
   $('#btnDone').innerHTML = ICON.close;
-  $('#btnShare').innerHTML = ICON.shareBig;
-  $('#btnShare').onclick = partagerCarte;
+  // Carte ouverte (iPhone) : le bouton « 123 » de Cartes (infos de la carte) ; Partager passe dans le •••
+  if (ANDROID) {
+    $('#btnShare').innerHTML = ICON.shareBig;
+    $('#btnShare').onclick = partagerCarte;
+  } else {
+    $('#btnShare').innerHTML = ICON.card123;
+    $('#btnShare').setAttribute('aria-label', 'Détails de la carte');
+    $('#btnShare').onclick = () => cardMenu();
+  }
   document.querySelector('.share-ic').innerHTML = ICON.share;
   $('#btnAdd').onclick = catalogSheet;
   $('#btnAddEmpty').onclick = catalogSheet;
@@ -1997,4 +2029,6 @@ async function start() {
 }
 let rz;
 addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { measure(); layout(); }, 60); });
+// iOS réduit la page de l'app installée juste après le lancement, sans toujours prévenir : on remesure un peu après.
+for (const t of [400, 1200, 3000]) setTimeout(() => { if (!ANDROID && STANDALONE) { measure(); layout(); } }, t);
 start();

@@ -29,11 +29,11 @@ if (/Android/i.test(navigator.userAgent) || /[?&]android\b/.test(location.search
 <body>
 <div id="scroller">
   <header class="top">
-    <h1>Wallet</h1>
+    <h1>Cartes</h1>
     <div class="actions">
       <button class="circle" id="btnAdd" aria-label="Ajouter une carte"></button>
       <div class="capsule">
-        <button id="btnSearch" aria-label="Rechercher"></button>
+        <button id="btnOrders" aria-label="Commandes"></button>
         <button id="btnMenu" aria-label="Plus d'options"></button>
       </div>
     </div>
@@ -56,6 +56,8 @@ if (/Android/i.test(navigator.userAgent) || /[?&]android\b/.test(location.search
   </div></div>
 </div>
 <div id="detail"><div class="inner" id="detailInner"></div></div>
+<!-- Loupe d'iOS 26 : rond de 48 pt en bas à droite, sur l'accueil comme sur la carte ouverte -->
+<button class="circle fab-search" id="btnSearch" aria-label="Rechercher"></button>
 <div id="faceHud"><div id="faceLottie"></div></div>
 
 <div id="hint" hidden>

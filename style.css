@@ -33,6 +33,8 @@ html, body {
   -webkit-touch-callout: none;
   -webkit-text-size-adjust: 100%;
 }
+/* app installée sur iPhone (iOS 26) : voir VFIX dans app.js */
+html.vfix { height: calc(100% + var(--vfix)); }
 input, textarea { -webkit-user-select: text; user-select: text; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 svg { display: block; }
@@ -76,10 +78,10 @@ body.detail .top .capsule { background-color: rgba(255, 255, 255, 0); box-shadow
 body.detail .top .capsule button { opacity: 0; filter: blur(5px); transition: opacity .1s ease-out, filter .1s ease-out; }
 .top .circle.press, .top .capsule.press { transition: transform .11s ease-out, background-color .11s ease-out; }
 .actions { display: flex; gap: 12px; }
-/* Capsule loupe + ••• (101,7 × 44 pt, icônes à 22 pt des bords) */
+/* Capsule Commandes + ••• (102,7 × 44 pt, icônes à 22 pt des bords) */
 .capsule {
-  position: relative; width: 102px; height: 44px; border-radius: 22px;
-  background: rgba(255, 255, 255, .098);
+  position: relative; width: 103px; height: 44px; border-radius: 22px;
+  background: rgba(255, 255, 255, .124);
   -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8);
   box-shadow: inset 0 0 0 .8px rgba(255, 255, 255, .07);
   transition: transform .42s cubic-bezier(.3, 1.45, .5, 1), background-color .35s, opacity .2s, filter .25s;
@@ -98,7 +100,7 @@ body.detail .top .capsule button { opacity: 0; filter: blur(5px); transition: op
 /* Boutons ronds « verre » de 44 pt (fond #191919 sur noir, fin liseré) */
 .circle {
   width: 44px; height: 44px; border-radius: 50%;
-  background: rgba(255, 255, 255, .098);
+  background: rgba(255, 255, 255, .124);
   -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8);
   box-shadow: inset 0 0 0 .8px rgba(255, 255, 255, .07);
   display: grid; place-items: center;
@@ -137,7 +139,7 @@ body.detail .slot.sel { touch-action: none; }
 
 .card {
   width: 100%; height: 100%;
-  border-radius: calc(var(--cw) * .038);
+  border-radius: calc(var(--cw) * .033); /* 12 pt sur la carte ouverte (capture d'un iPhone 17 Pro) */
   overflow: hidden;
   position: relative;
   box-shadow: 0 -3px 14px rgba(0, 0, 0, .45), 0 0 0 .5px rgba(255, 255, 255, .1) inset;
@@ -191,14 +193,18 @@ body.detail #dtop .x { opacity: 1; filter: none; transform: none; pointer-events
 /* La capsule de la carte ouverte prend la place exacte de celle de l'accueil : seul le fond passe de l'une à l'autre */
 /* (sans flou d'arrière-plan : posée sur celle de l'accueil, elle effacerait sa loupe et son •••) */
 #dtop .capsule { -webkit-backdrop-filter: none; backdrop-filter: none; background-color: rgba(255, 255, 255, 0); box-shadow: inset 0 0 0 .8px rgba(255, 255, 255, 0);
-  transition: background-color .2s .05s linear, box-shadow .2s .05s linear, transform .42s cubic-bezier(.3, 1.45, .5, 1), opacity .14s, filter .14s; }
-body.detail #dtop .capsule { background-color: rgba(255, 255, 255, .098); box-shadow: inset 0 0 0 .8px rgba(255, 255, 255, .07);
-  transition: background-color .2s .1s linear, box-shadow .2s .1s linear, transform .42s cubic-bezier(.3, 1.45, .5, 1), opacity .14s, filter .14s; }
+  transition: background-color .2s .05s linear, box-shadow .2s .05s linear, transform .42s cubic-bezier(.3, 1.45, .5, 1), opacity .14s, filter .14s, width .3s ease-out; }
+body.detail #dtop .capsule { background-color: rgba(255, 255, 255, .124); box-shadow: inset 0 0 0 .8px rgba(255, 255, 255, .07);
+  transition: background-color .2s .1s linear, box-shadow .2s .1s linear, transform .42s cubic-bezier(.3, 1.45, .5, 1), opacity .14s, filter .14s, width .35s .05s cubic-bezier(.3, 1.3, .5, 1); }
 body.detail #dtop .capsule.press { background-color: rgba(255, 255, 255, .45); transition: transform .11s ease-out, background-color .11s ease-out; }
 #dtop .capsule button { opacity: 0; filter: blur(4px); transition: opacity .13s ease-in, filter .13s ease-in; }
 body.detail #dtop .c { pointer-events: auto; }
 body.detail #dtop .capsule button { opacity: 1; filter: none; transition: opacity .25s .25s ease-out, filter .25s .25s ease-out; }
-#btnShare svg { width: 19px; height: 24px; }
+html:not(.android) #btnShare svg { width: 27px; height: 19.5px; margin-top: 2px; }
+/* carte ouverte : dans Cartes la capsule passe de 102,7 à 106 pt (vers la gauche), l'icône carte « 123 » à 27,5 pt du bord */
+html:not(.android) body.detail #dtop .capsule { width: 106px; }
+html:not(.android) #dtop .capsule button:first-child { width: 55px; }
+html:not(.android) #btnOrders svg { width: 23px; height: 25.1px; margin-left: 2.6px; }
 /* La carte ouverte grandit de 2,3 % (par le haut) et prend un léger halo clair, comme dans Cartes */
 .slot { transform-origin: 50% 0; }
 body.detail .slot.sel .card { box-shadow: 0 4px 26px rgba(255, 255, 255, .085), 0 0 0 .5px rgba(255, 255, 255, .1) inset; }
@@ -802,3 +808,35 @@ html.android {
   -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; font: 500 14px var(--g-font);
 }
 .android .pill:active { transform: none; filter: brightness(.92); }
+
+/* ---------- Corrections d'après des captures de Cartes sur un vrai iPhone 17 Pro (iOS 26) ---------- */
+/* Loupe : rond de verre de 48 pt à 28 pt du bas et de la droite de l'écran, toujours visible */
+.fab-search {
+  position: fixed; right: 28px; bottom: 28px; z-index: 45;
+  width: 48px; height: 48px;
+}
+.fab-search svg { width: 22px; height: 22px; }
+.android .fab-search { display: none; }
+/* dans Safari, tant que le bandeau « Installe Wallet » est affiché, la loupe se pose au-dessus */
+body:has(#hint:not([hidden])) .fab-search { bottom: calc(var(--sb) + 90px); }
+/* pendant Face ID, la loupe s'efface (comme l'écran de paiement de Cartes) */
+.fab-search { transition: transform .42s cubic-bezier(.3, 1.45, .5, 1), background-color .35s, opacity .2s ease-out, filter .2s ease-out; }
+body.detail.locked .fab-search { opacity: 0; filter: blur(4px); pointer-events: none; }
+/* Commandes : vide */
+.cmd-ic { width: 46px; height: 50px; margin: 10px auto 18px; color: var(--l3); }
+.cmd-ic svg { width: 100%; height: 100%; }
+/* Carte ouverte : liste de 369,5 pt (16 pt des bords), coins de 26 pt, lignes de 84,4 pt,
+   montant sur la ligne du nom, chevron fin à 16,6 pt du bord, séparateurs retirés de 16 pt des deux côtés */
+html:not(.android) #detail .inner { width: min(calc(100% - 32px), 488px); padding-bottom: calc(var(--sb) + 80px); } /* la dernière ligne remonte au-dessus de la loupe */
+html:not(.android) #detail .group { border-radius: 26px; }
+html:not(.android) #detail .sec-h { margin: 6px 0 8px 17.5px; }
+html:not(.android) #detail .row.tx { align-items: flex-start; padding: 16.1px 16px 11.2px; }
+html:not(.android) #detail .row.tx .t1 { line-height: 21px; }
+html:not(.android) #detail .row.tx .t2 { line-height: 18px; }
+html:not(.android) #detail .row.tx .amt { line-height: 21px; color: var(--l1); }
+html:not(.android) #detail .row.tx .amt.plus { color: var(--green); }
+html:not(.android) #detail .row.tx .chev { margin: 3.2px .4px 0 -1.4px; color: rgba(235, 235, 245, .35); }
+.chev svg { width: 8px; height: 13px; }
+html:not(.android) #detail .row + .row::before { right: 16px; }
+
+.android .card { border-radius: calc(var(--cw) * .038); } /* Android : coins inchangés */
