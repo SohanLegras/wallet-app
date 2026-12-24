@@ -56,7 +56,7 @@ body.detail #scroller { overflow: hidden; }
   padding-top: max(calc(var(--st) + 32px), 15px); /* dans Safari : 32 pt plus bas, hors du flou qu'iOS dessine sous la barre d'état */
   transition: opacity .32s var(--ease), filter .32s var(--ease), transform .32s var(--ease);
 }
-body.app .top { padding-top: max(calc(var(--st) + 12px), 15px); } /* app installée : 12 pt sous la barre d'état (sur un vrai iPhone, iOS floute le ras de la barre) */
+body.app .top { padding-top: max(var(--st), 15px); } /* app installée : boutons au ras de la barre d'état, comme Cartes (62 pt sur un iPhone 17 Pro) */
 .top h1 { font: 700 34px/44px -apple-system, "SF Pro Display", system-ui, sans-serif; letter-spacing: .1px; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
 /* Ouverture / fermeture d'une carte, minutées image par image sur Cartes d'iOS 26 (temps comptés depuis le toucher) :
    ouverture : titre et + disparaissent en 0,1 s (le rond du + à 0,16 s), la capsule reste en place et ne change que d'icônes
@@ -190,7 +190,7 @@ body.detail .slot.sel { touch-action: none; }
   padding-top: max(calc(var(--st) + 32px), 15px);
   pointer-events: none;
 }
-body.app #dtop { padding-top: max(calc(var(--st) + 12px), 15px); }
+body.app #dtop { padding-top: max(var(--st), 15px); }
 #dtop .x { opacity: 0; filter: blur(8px); transform: scale(.82); transition: opacity .07s, filter .07s, transform .1s; }
 body.detail #dtop .x { opacity: 1; filter: none; transform: none; pointer-events: auto;
   transition: opacity .23s .16s ease-out, filter .25s .16s ease-out, transform .45s .16s cubic-bezier(.28, 1.32, .5, 1); }
