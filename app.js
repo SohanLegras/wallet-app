@@ -1575,7 +1575,10 @@ async function siteParams() {
   // Icône de l'écran d'accueil (iPhone) : elle porte la clé du client, l'app se connecte seule à la première ouverture.
   // Une seule fois : après une déconnexion voulue, l'icône ne reconnecte pas.
   if (cle && STANDALONE && !localStorage.getItem('compte') && localStorage.getItem('cle-vue') !== cle.slice(-20)) {
-    const r = await fetch('/compte/cle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cle }), credentials: 'same-origin' })
+    // La clé ne sert qu'une fois : « essai » permet à cette app (et à elle seule) de réessayer si le réseau coupe
+    const essai = localStorage.getItem('cle-essai') || uid() + uid();
+    localStorage.setItem('cle-essai', essai);
+    const r = await fetch('/compte/cle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cle, essai }), credentials: 'same-origin' })
       .then(x => x.json()).catch(() => null);
     if (r?.ok) { localStorage.setItem('bc_device', r.device); localStorage.setItem('cle-vue', cle.slice(-20)); } // même téléphone que Safari : une seule place
   }
@@ -1606,14 +1609,14 @@ async function siteParams() {
 function drawEmpty() {
   const out = ON_SITE && !localStorage.getItem('compte');
   $('#empty h2').textContent = out ? 'Bienvenue' : 'Aucune carte';
-  $('#empty p').textContent = out ? 'Connecte-toi avec le mot de passe donné après ton achat Basecarte pour retrouver tes cartes.' : 'Ajoute ta première carte avec le bouton +.';
+  $('#empty p').textContent = out ? 'Ton Wallet s’ouvre avec le QR code affiché après ton paiement sur basecarte.com.' : 'Ajoute ta première carte avec le bouton +.';
   $('#btnAddEmpty').textContent = out ? 'Se connecter' : 'Ajouter une carte';
 }
-/* Connexion par le mot de passe donné après l'achat (page de paiement, e-mail de confirmation, « Mes cartes ») */
-function loginSheet() {
-  const sh = sheet({ title: 'Connexion', left: 'Annuler' });
+/* Anciens clients : connexion par le mot de passe donné avec les achats d'avant le lien unique */
+function loginMdpSheet() {
+  const sh = sheet({ title: 'Mot de passe', left: 'Annuler' });
   const ERR = {
-    'mdp-invalide': 'Mot de passe incorrect. Copie-le depuis la page de ton achat, ton e-mail de confirmation ou « Mes cartes » sur basecarte.com.',
+    'mdp-invalide': 'Mot de passe incorrect.',
     'achat-annule': 'L’achat lié à ce mot de passe a été remboursé ou annulé.',
     'trop-essais': 'Trop d’essais. Réessaie dans 15 minutes.',
     'trop-appareils': 'Ce compte est déjà connecté sur 2 appareils, le maximum. Écris-nous à contact@basecarte.com si tu as changé de téléphone.',
@@ -1623,7 +1626,7 @@ function loginSheet() {
   const mdp = h('input', { placeholder: 'XXXX-XXXX-XXXX', autocomplete: 'off', autocapitalize: 'characters', autocorrect: 'off', spellcheck: false, enterKeyHint: 'go',
     style: { fontFamily: 'ui-monospace, Menlo, monospace', letterSpacing: '.04em' },
     oninput: e => { e.target.value = e.target.value.toUpperCase(); } });
-  const msg = h('p', { class: 'note' }, 'Le mot de passe donné après ton achat sur basecarte.com. Tu le retrouves aussi dans ton e-mail de confirmation et dans « Mes cartes ».');
+  const msg = h('p', { class: 'note' }, 'Le mot de passe de 12 caractères donné avec les premiers achats sur basecarte.com.');
   const btn = h('button', { class: 'row blue center' }, 'Se connecter');
   const envoyer = async () => {
     if (btn.disabled) return;
@@ -1642,16 +1645,14 @@ function loginSheet() {
   const coller = navigator.clipboard?.readText ? h('button', { class: 'row center', onclick: async () => {
     try { const t = await navigator.clipboard.readText(); if (t) { mdp.value = t.trim().toUpperCase(); envoyer(); } } catch {}
   } }, 'Coller mon mot de passe') : null;
-  const parEmail = h('button', { class: 'row center', onclick: () => { sh.close(); setTimeout(loginEmailSheet, 380); } }, 'Se connecter avec mon e-mail');
   sh.set(null, h('div', null,
     h('div', { class: 'group' }, field('Mot de passe', mdp)), msg,
-    h('div', { class: 'group', style: { marginTop: '14px' } }, btn, coller),
-    h('div', { class: 'group' }, parEmail)));
+    h('div', { class: 'group', style: { marginTop: '14px' } }, btn, coller)));
   setTimeout(() => mdp.focus(), 350);
 }
-/* Connexion de secours par e-mail + code (achats d'avant les mots de passe, compte administrateur) */
-function loginEmailSheet() {
-  const sh = sheet({ title: 'Connexion par e-mail', left: 'Annuler' });
+/* Connexion de secours par e-mail + code : nouveau téléphone, compte administrateur */
+function loginSheet() {
+  const sh = sheet({ title: 'Connexion', left: 'Annuler' });
   const ERR = {
     'email-invalide': 'Cette adresse e-mail ne semble pas valide.',
     'email-off': 'La connexion par code arrive bientôt. En attendant : ouvre basecarte.com/wallet dans Safari, sur le téléphone de ton achat, puis ajoute-la à l’écran d’accueil.',
@@ -1694,14 +1695,15 @@ function loginEmailSheet() {
   // Adresse sans achat : pas de code, on propose d'acheter sur le site officiel
   const pasClient = () => {
     const autre = h('button', { class: 'row center' }, 'Essayer une autre adresse');
-    autre.addEventListener('click', () => { sh.close(); setTimeout(loginEmailSheet, 380); });
+    autre.addEventListener('click', () => { sh.close(); setTimeout(loginSheet, 380); });
     sh.set(null, h('div', { class: 'no-buy' },
       h('h3', null, 'Aucun achat trouvé'),
       h('p', { class: 'note' }, 'L’adresse ', h('b', null, email.value.trim()), ' n’est liée à aucun achat Basecarte. Choisis ta carte sur basecarte.com pour la retrouver ici.'),
       h('div', { class: 'group' }, h('a', { class: 'row blue center', href: '/creer' }, 'Choisir ma carte sur basecarte.com')),
       h('div', { class: 'group' }, autre)));
   };
-  sh.set(null, h('div', null, h('div', { class: 'group' }, field('E-mail', email)), codeBox, msg, h('div', { class: 'group', style: { marginTop: '14px' } }, btn)));
+  sh.set(null, h('div', null, h('div', { class: 'group' }, field('E-mail', email)), codeBox, msg, h('div', { class: 'group', style: { marginTop: '14px' } }, btn),
+    h('div', { class: 'group' }, h('button', { class: 'row center', onclick: () => { sh.close(); setTimeout(loginMdpSheet, 380); } }, 'J’ai un ancien mot de passe'))));
   setTimeout(() => email.focus(), 350);
 }
 async function logout() {
@@ -1791,12 +1793,13 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); invite = e; m
 addEventListener('appinstalled', () => { invite = null; $('#hint').hidden = true; majInstall?.(true); });
 
 const ic = svg => `<span class="in-ic">${svg}</span>`;
+// Instagram, TikTok, Chrome sur iPhone… : le Wallet s'installe depuis Safari (Chrome sur Android), avec le lien unique de l'achat
+const AILLEURS = NAV.integre || (NAV.ios && NAV.autre);
 function etapesInstall() {
   const accueil = '<b>Sur l’écran d’accueil</b>';
-  if (NAV.integre) return NAV.ios
-    ? ['Copie ton mot de passe, juste en dessous.', `Touche le menu ${ic(ICON.dots)} de cette page, puis <b>Ouvrir dans Safari</b> ou <b>Ouvrir dans le navigateur</b>.`, 'Dans Safari, connecte-toi avec ton mot de passe : on te guide pour la suite.']
-    : ['Copie ton mot de passe, juste en dessous.', 'Ouvre ton Wallet dans <b>Chrome</b>.', 'Connecte-toi avec ton mot de passe : on te guide pour la suite.'];
-  if (NAV.ios && NAV.autre) return [`Touche <b>Partager</b> ${ic(ICON.share)} à côté de l’adresse.`, `Choisis ${accueil}.`, 'Touche <b>Ajouter</b>.'];
+  if (AILLEURS) return NAV.ios
+    ? ['Touche <b>Copier mon lien</b>, juste en dessous.', 'Ouvre <b>Safari</b>, colle le lien dans la barre d’adresse et valide.', 'Ton Wallet s’ouvre avec ta carte : on te guide pour la suite.']
+    : ['Touche <b>Ouvrir dans Chrome</b>, juste en dessous.', 'Ton Wallet s’ouvre avec ta carte : on te guide pour la suite.'];
   if (NAV.ios && NAV.version >= 26) return [`Touche ${ic(ICON.dots)} en bas à droite, puis <b>Partager</b> ${ic(ICON.share)}.`, `Touche <b>En voir plus</b>, puis ${accueil}.`, 'Touche <b>Ajouter</b>.'];
   if (NAV.ios) return [`Touche <b>Partager</b> ${ic(ICON.share)} dans la barre de Safari.`, `Fais défiler et choisis ${accueil}.`, 'Touche <b>Ajouter</b>.'];
   return [`Touche le menu ${NAV.chrome ? '<b>⋮</b> de Chrome, en haut à droite' : 'de ton navigateur'}.`, 'Choisis <b>Ajouter à l’écran d’accueil</b>.', 'Touche <b>Installer</b>.'];
@@ -1805,7 +1808,7 @@ function installSheet({ achat = false, carte = '' } = {}) {
   const sh = sheet({ title: achat ? 'Paiement validé' : 'Écran d’accueil', left: 'Fermer' });
   const vue = carte && catEntry(carte) ? cardFromCatalog(carte) : state.cartes[0];
   const toutes = ON_SITE && OFFRE.complete;
-  const mdpBox = h('div', { hidden: true });
+  const lienBox = h('div');
   const zone = h('div');
   const dessiner = installe => {
     zone.innerHTML = '';
@@ -1818,9 +1821,6 @@ function installSheet({ achat = false, carte = '' } = {}) {
       return;
     }
     zone.append(h('div', { class: 'group' }, etapesInstall().map((t, i) => h('div', { class: 'row in-step' }, h('span', { class: 'in-n' }, String(i + 1)), h('div', { class: 'grow', html: t })))));
-    if (NAV.integre && NAV.android) {
-      zone.append(h('a', { class: 'in-btn', href: `intent://${location.host}/wallet?connexion=1#Intent;scheme=https;package=com.android.chrome;end` }, 'Ouvrir dans Chrome'));
-    }
   };
   majInstall = dessiner;
   dessiner();
@@ -1828,22 +1828,30 @@ function installSheet({ achat = false, carte = '' } = {}) {
     vue && !ANDROID ? h('div', { class: 'preview' }, cardEl(vue)) : null, // Android : la carte reste visible au-dessus de la feuille
     h('div', { class: 'in-tx' },
       h('h2', null, achat ? (toutes ? 'Ta collection est débloquée' : 'Ta carte est dans ton Wallet') : 'Garde ton Wallet sous la main'),
-      h('p', null, NAV.integre ? 'Ouvre-le dans ton navigateur pour le mettre sur ton écran d’accueil.' : achat && toutes ? `Tes ${CATALOGUE.length} cartes sont dans le bouton + de ton Wallet. Ajoute-le à ton écran d’accueil : il s’ouvre comme une app.` : 'Ajoute-le à ton écran d’accueil : il s’ouvre comme une app.')),
+      h('p', null, AILLEURS ? `Ouvre-le dans ${NAV.ios ? 'Safari' : 'Chrome'} pour le mettre sur ton écran d’accueil.` : achat && toutes ? `Tes ${CATALOGUE.length} cartes sont dans le bouton + de ton Wallet. Ajoute-le à ton écran d’accueil : il s’ouvre comme une app.` : 'Ajoute-le à ton écran d’accueil : il s’ouvre comme une app.')),
     achat && photoAFaire() ? h('a', { class: 'in-btn', href: '/compte/photo' }, 'Personnaliser ma photo') : null,
-    zone, mdpBox));
-  // L'icône de l'écran d'accueil s'ouvre déjà connectée : le mot de passe ne sert que s'il faut changer de navigateur
-  if (ON_SITE && localStorage.getItem('compte') && (NAV.integre || NAV.autre)) montrerMdp(mdpBox);
+    zone, lienBox));
+  if (AILLEURS && ON_SITE && localStorage.getItem('compte')) montrerLien(lienBox);
 }
-// Mot de passe de l'achat : au cas où l'app installée demande de se connecter
-async function montrerMdp(box) {
-  const d = await fetch('/compte/mdp', { cache: 'no-store', credentials: 'same-origin' }).then(r => r.json()).catch(() => null);
-  if (!d?.mdp) return;
-  const btn = h('button', { class: 'in-copy', onclick: async () => {
-    try { await navigator.clipboard.writeText(d.mdp); btn.textContent = 'Copié'; setTimeout(() => { btn.textContent = 'Copier'; }, 2500); } catch {}
-  } }, 'Copier');
-  box.append(h('h4', null, 'Ton mot de passe'), h('div', { class: 'group' }, h('div', { class: 'row' }, h('div', { class: 'grow in-mdp' }, d.mdp), btn)),
-    h('p', { class: 'note' }, 'Si Wallet te demande de te connecter, colle ce mot de passe. Tu le retrouves dans « Mes cartes » sur basecarte.com.'));
-  box.hidden = false;
+// Lien unique de l'achat : il ouvre le Wallet déjà connecté dans Safari ou Chrome, une seule fois
+async function montrerLien(box) {
+  const d = await fetch('/compte/passage', { method: 'POST', cache: 'no-store', credentials: 'same-origin' }).then(r => r.json()).catch(() => null);
+  if (!d?.lien) {
+    box.append(h('p', { class: 'note' }, d?.utilise ? 'Ton lien a déjà servi : ton Wallet est dans l’autre navigateur.' : 'Le lien n’a pas pu être créé. Ferme cette fenêtre et réessaie.'));
+    return;
+  }
+  if (NAV.android) {
+    box.append(h('a', { class: 'in-btn', href: `intent://${d.lien.replace(/^https?:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;end` }, 'Ouvrir dans Chrome'));
+  } else {
+    const btn = h('button', { class: 'in-btn', onclick: async () => {
+      try { await navigator.clipboard.writeText(d.lien); } catch {
+        const z = h('textarea', { style: { position: 'fixed', opacity: 0 } }); z.value = d.lien; document.body.append(z); z.select(); document.execCommand('copy'); z.remove();
+      }
+      btn.textContent = 'Copié'; setTimeout(() => { btn.textContent = 'Copier mon lien'; }, 2500);
+    } }, 'Copier mon lien');
+    box.append(btn);
+  }
+  box.append(h('p', { class: 'note' }, 'Ce lien marche une seule fois, pendant 30 minutes. Garde-le pour toi.'));
 }
 // Après une connexion dans le navigateur : l'étape suivante est l'écran d'accueil (une seule fois)
 function proposerInstall() {
