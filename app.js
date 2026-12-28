@@ -11,7 +11,9 @@ const SITE = 'https://basecarte.com';
 let DEFAULT_IMG = CATALOGUE[0][3];
 // photo:<id> = carte avec la photo du client (envoyée sur le site), absente du catalogue
 const RE_PHOTO = /^photo:[0-9a-f]{32}$/;
-const catEntry = id => CATALOGUE.find(x => x[0] === id) || (RE_PHOTO.test(id) ? [id, 'Ma photo', '', `/photo/${id.slice(6)}/carte.jpg`] : undefined);
+// Cartes achetées puis retirées du site : absentes du catalogue, leur nom et leur visuel viennent de /compte/droits
+const anciennes = () => { try { return JSON.parse(localStorage.getItem('anciennes')) || []; } catch { return []; } };
+const catEntry = id => CATALOGUE.find(x => x[0] === id) || anciennes().find(x => x[0] === id) || (RE_PHOTO.test(id) ? [id, 'Ma photo', '', `/photo/${id.slice(6)}/carte.jpg`] : undefined);
 const COLORS = ['#1c1c1e', '#3a3a3c', '#0a84ff', '#5e5ce6', '#bf5af2', '#ff375f',
   '#ff453a', '#ff9f0a', '#ffd60a', '#30d158', '#00c7be', '#64d2ff'];
 const TYPES = {
@@ -827,7 +829,7 @@ function catalogSheet() {
   };
   const draw = () => {
     tiles.clear();
-    const mine = OFFRE.complete ? [] : CATALOGUE.filter(x => OFFRE.owns(x[0]));
+    const mine = [...(OFFRE.complete ? [] : CATALOGUE), ...anciennes().filter(a => !CATALOGUE.some(x => x[0] === a[0]))].filter(x => OFFRE.owns(x[0]));
     sh.set(null, h('div', null,
       photoAFaire() ? [
         h('h4', { class: 'cat-h' }, 'Ma photo'),
@@ -1532,6 +1534,7 @@ async function syncDroits({ apresPaiement = false, essai = 0 } = {}) {
   localStorage.setItem('compte', d.email);
   OFFRE.set(offre);
   localStorage.setItem('persos', JSON.stringify(persos));
+  localStorage.setItem('anciennes', JSON.stringify(Array.isArray(d.anciennes) ? d.anciennes : []));
   // Cartes ajoutées depuis « Mes cartes » : l'app installée sur iPhone n'a pas le même stockage que Safari, elle les reçoit ici
   const vus = premier ? 0 : +localStorage.getItem('ajouts-vus') || 0;
   const ajouts = (Array.isArray(d.ajouts) ? d.ajouts : []).filter(id => persos[id]?.t > vus && OFFRE.owns(id) && catEntry(id));
