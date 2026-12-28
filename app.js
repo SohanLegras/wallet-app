@@ -829,6 +829,10 @@ function catalogSheet() {
     tiles.clear();
     const mine = OFFRE.complete ? [] : CATALOGUE.filter(x => OFFRE.owns(x[0]));
     sh.set(null, h('div', null,
+      photoAFaire() ? [
+        h('h4', { class: 'cat-h' }, 'Ma photo'),
+        h('div', { class: 'cat-upgrade' }, upOpt('Personnaliser ma photo', 'Choisis ta photo, elle devient ta carte', 'Inclus', false, () => { location.href = '/compte/photo'; })),
+      ] : OFFRE.complete && ON_SITE ? [h('h4', { class: 'cat-h' }, 'Upgrade ✦'), h('div', { class: 'cat-upgrade' }, upPhoto())] : null,
       OFFRE.complete ? null : ON_SITE && !localStorage.getItem('compte') ? [
         h('h4', { class: 'cat-h' }, 'Ma collection'),
         h('div', { class: 'group', style: { marginBottom: '26px' } }, h('button', { class: 'row blue center', onclick: () => loginSheet() }, 'Se connecter pour retrouver mes cartes')),
@@ -1396,7 +1400,8 @@ function unlock(id) {
   }
 }
 // Photo du client : payée sur Stripe, envoyée sur le site (/compte/photo), puis la carte revient dans le Wallet
-const upPhoto = avant => ON_SITE ? upOpt('Photo personnalisée', 'Ta propre photo sur ta carte', PRIX.photo, false, () => {
+const photoAFaire = () => ON_SITE && !!localStorage.getItem('compte') && !!OFFRE.get().photoPrete; // déjà payée, pas encore choisie
+const upPhoto = avant => ON_SITE && !photoAFaire() ? upOpt('Photo personnalisée', 'Ta propre photo sur ta carte', PRIX.photo, false, () => {
   avant?.();
   if (!localStorage.getItem('compte')) return loginSheet();
   location.href = '/compte/upgrade?depuis=wallet&to=photo';
@@ -1521,7 +1526,7 @@ async function syncDroits({ apresPaiement = false, essai = 0 } = {}) {
   }
   const avant = OFFRE.get();
   const photos = (Array.isArray(d.photos) ? d.photos : []).map(p => 'photo:' + p);
-  const offre = { type: d.toutes ? 'complete' : 'cartes', cartes: [...d.cartes, ...photos] };
+  const offre = { type: d.toutes ? 'complete' : 'cartes', cartes: [...d.cartes, ...photos], photoPrete: d.photoPrete === true };
   const persos = d.persos && typeof d.persos === 'object' ? d.persos : {};
   const premier = localStorage.getItem('compte') !== d.email;
   localStorage.setItem('compte', d.email);
@@ -1796,6 +1801,7 @@ function etapesInstall() {
 function installSheet({ achat = false, carte = '' } = {}) {
   const sh = sheet({ title: achat ? 'Paiement validé' : 'Écran d’accueil', left: 'Fermer' });
   const vue = carte && catEntry(carte) ? cardFromCatalog(carte) : state.cartes[0];
+  const toutes = ON_SITE && OFFRE.complete;
   const mdpBox = h('div', { hidden: true });
   const zone = h('div');
   const dessiner = installe => {
@@ -1818,8 +1824,9 @@ function installSheet({ achat = false, carte = '' } = {}) {
   sh.set(null, h('div', { class: 'in' },
     vue && !ANDROID ? h('div', { class: 'preview' }, cardEl(vue)) : null, // Android : la carte reste visible au-dessus de la feuille
     h('div', { class: 'in-tx' },
-      h('h2', null, achat ? 'Ta carte est dans ton Wallet' : 'Garde ton Wallet sous la main'),
-      h('p', null, NAV.integre ? 'Ouvre-le dans ton navigateur pour le mettre sur ton écran d’accueil.' : 'Ajoute-le à ton écran d’accueil : il s’ouvre comme une app.')),
+      h('h2', null, achat ? (toutes ? 'Ta collection est débloquée' : 'Ta carte est dans ton Wallet') : 'Garde ton Wallet sous la main'),
+      h('p', null, NAV.integre ? 'Ouvre-le dans ton navigateur pour le mettre sur ton écran d’accueil.' : achat && toutes ? `Tes ${CATALOGUE.length} cartes sont dans le bouton + de ton Wallet. Ajoute-le à ton écran d’accueil : il s’ouvre comme une app.` : 'Ajoute-le à ton écran d’accueil : il s’ouvre comme une app.')),
+    achat && photoAFaire() ? h('a', { class: 'in-btn', href: '/compte/photo' }, 'Personnaliser ma photo') : null,
     zone, mdpBox));
   // L'icône de l'écran d'accueil s'ouvre déjà connectée : le mot de passe ne sert que s'il faut changer de navigateur
   if (ON_SITE && localStorage.getItem('compte') && (NAV.integre || NAV.autre)) montrerMdp(mdpBox);
