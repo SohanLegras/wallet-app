@@ -841,7 +841,8 @@ function catalogSheet() {
             const cible = sh.el?.querySelector('.cat-tile.locked') || document.querySelector('.sheet .cat-tile.locked');
             cible?.scrollIntoView({ behavior: 'smooth', block: 'center' });
             toast('Touche la carte de ton choix');
-          })),
+          }),
+          upPhoto()),
         mine.length ? [h('h4', { class: 'cat-h' }, 'Ma collection'), h('div', { class: 'catalog' }, mine.map(tile))] : null,
       ],
       COLLECTIONS.map(([cat, titre]) => {
@@ -1340,7 +1341,7 @@ function deleteCard(id) {
    complete : toute la collection · cartes : seulement les cartes listées.
    Liens de test : ?offre=complete  ou  ?offre=carte&carte=<id du site>
    Plus tard, l'offre viendra des achats Basecarte (Stripe) au lieu de l'adresse. */
-const PRIX = { carte: '4,99 €', tout: '9,99 €' };
+const PRIX = { carte: '4,99 €', photo: '4,99 €', tout: '9,99 €' };
 // Sur basecarte.com/wallet (balise <base href="/wallet/"> ajoutée à la mise en ligne) : vrais achats Stripe.
 // Ailleurs (GitHub Pages, tests) : démo sans paiement.
 const ON_SITE = !!document.querySelector('base[href="/wallet/"]');
@@ -1394,6 +1395,12 @@ function unlock(id) {
     toast('Toute la collection est débloquée');
   }
 }
+// Photo du client : payée sur Stripe, envoyée sur le site (/compte/photo), puis la carte revient dans le Wallet
+const upPhoto = avant => ON_SITE ? upOpt('Photo personnalisée', 'Ta propre photo sur ta carte', PRIX.photo, false, () => {
+  avant?.();
+  if (!localStorage.getItem('compte')) return loginSheet();
+  location.href = '/compte/upgrade?depuis=wallet&to=photo';
+}) : null;
 const upOpt = (titre, sous, prix, gold, run) => h('button', { class: 'up-opt' + (gold ? ' gold' : ''), onclick: run },
   h('div', { class: 'grow' }, h('div', { class: 'up-t' }, titre), h('div', { class: 'up-s' }, sous)),
   h('div', { class: 'up-p' }, prix));
@@ -1406,6 +1413,7 @@ function upgradeSheet(id) {
     option('Toute la collection', `Les ${CATALOGUE.length} cartes Basecarte, et toutes les prochaines`, PRIX.tout, true, () => { sh.close(); unlock(); }),
     e ? option('Seulement cette carte', e[1], PRIX.carte, false, () => { sh.close(); unlock(id); })
       : option('Une carte au choix', 'Touche une carte grisée dans le catalogue', PRIX.carte, false, () => { sh.close(); setTimeout(catalogSheet, 320); }),
+    upPhoto(() => sh.close()),
     h('p', { class: 'note', style: { textAlign: 'center', marginTop: '18px' } }, ON_SITE
       ? 'Paiement sécurisé par Stripe. Tes cartes se débloquent dès le paiement validé.'
       : 'Démo : aucun paiement n’est demandé.')));
@@ -1813,7 +1821,8 @@ function installSheet({ achat = false, carte = '' } = {}) {
       h('h2', null, achat ? 'Ta carte est dans ton Wallet' : 'Garde ton Wallet sous la main'),
       h('p', null, NAV.integre ? 'Ouvre-le dans ton navigateur pour le mettre sur ton écran d’accueil.' : 'Ajoute-le à ton écran d’accueil : il s’ouvre comme une app.')),
     zone, mdpBox));
-  if (ON_SITE && localStorage.getItem('compte')) montrerMdp(mdpBox);
+  // L'icône de l'écran d'accueil s'ouvre déjà connectée : le mot de passe ne sert que s'il faut changer de navigateur
+  if (ON_SITE && localStorage.getItem('compte') && (NAV.integre || NAV.autre)) montrerMdp(mdpBox);
 }
 // Mot de passe de l'achat : au cas où l'app installée demande de se connecter
 async function montrerMdp(box) {

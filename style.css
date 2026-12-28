@@ -482,6 +482,7 @@ button.balance:active { background: #2a2a2c; }
 .up-opt.gold { color: #2b1d00; background: linear-gradient(110deg, #a8741f 0%, #e9c565 22%, #fff1bd 38%, #e9c565 52%, #b8862b 72%, #f3d684 100%); background-size: 260% 100%; animation: shimmer 3.2s linear infinite; }
 .up-t { font-size: 17px; font-weight: 700; }
 .up-s { font-size: 13px; opacity: .7; margin-top: 2px; }
+.up-opt .grow { flex: 1; min-width: 0; }
 .up-p { font-size: 17px; font-weight: 800; white-space: nowrap; }
 
 /* Champ de recherche façon iOS */
